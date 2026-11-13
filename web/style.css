@@ -1,0 +1,249 @@
+:root {
+  color-scheme: dark;
+  --bg: #07080c;
+  --panel: #10141b;
+  --panel-line: #2c3442;
+  --text: #ebe6dc;
+  --muted: #9aa3b2;
+  --amber: #e2a23c;
+  --chip: #1b212b;
+  --chip-on: #2a2418;
+  font-family: "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  display: flex;
+  min-height: 100%;
+}
+
+.panel {
+  width: 320px;
+  flex: none;
+  overflow: auto;
+  background: var(--panel);
+  border-right: 1px solid var(--panel-line);
+  padding: 22px 20px 32px;
+}
+
+.eyebrow {
+  margin: 0;
+  color: var(--amber);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+h1 {
+  margin: 4px 0 8px;
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.lead, .hint, .source, .first, .bounds {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.source {
+  margin-top: 16px;
+  color: var(--text);
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.bounds { white-space: pre-line; }
+
+.first { margin-top: 6px; }
+
+section { margin-top: 22px; }
+
+h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+}
+
+.ops {
+  margin: 0 0 10px;
+  padding-left: 1.1em;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.views, .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+button, .file {
+  border: 1px solid var(--panel-line);
+  background: var(--chip);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 6px 10px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+button.is-on {
+  background: var(--chip-on);
+  border-color: #8a6a32;
+  color: #f3d7a1;
+}
+
+kbd {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.species { display: flex; flex-direction: column; gap: 4px; }
+
+.species label {
+  display: grid;
+  grid-template-columns: 16px 14px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  padding: 3px 0;
+}
+
+.species label.off { opacity: 0.45; }
+
+.swatch {
+  width: 14px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.slider {
+  display: block;
+  margin: 10px 0;
+  font-size: 13px;
+}
+
+.slider span {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.slider input[type="range"] {
+  width: 100%;
+  accent-color: var(--amber);
+}
+
+.bake {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.bake input {
+  width: 5.5em;
+  background: #0c0e13;
+  color: var(--text);
+  border: 1px solid var(--panel-line);
+  border-radius: 6px;
+  padding: 3px 6px;
+}
+
+.file { display: inline-block; margin: 4px 0 8px; }
+
+.file input { display: none; }
+
+details { margin-top: 8px; color: var(--muted); font-size: 13px; }
+
+pre {
+  white-space: pre-wrap;
+  background: #0c0e13;
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: #d5dbe6;
+  font-size: 11px;
+}
+
+.view {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 100vh;
+}
+
+canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.hud {
+  position: absolute;
+  left: 16px;
+  bottom: 14px;
+  margin: 0;
+  color: #c5ccd6;
+  font-size: 12px;
+  pointer-events: none;
+  text-shadow: 0 1px 2px #000;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(7, 8, 12, 0.72);
+}
+
+.overlay[hidden] { display: none; }
+
+.card {
+  width: min(360px, 80%);
+  text-align: center;
+}
+
+.bar {
+  margin-top: 12px;
+  height: 4px;
+  background: #2a3140;
+  border-radius: 99px;
+  overflow: hidden;
+}
+
+#overlay-bar {
+  width: 0%;
+  height: 100%;
+  background: var(--amber);
+}
+
+@media (max-width: 800px) {
+  body { flex-direction: column; }
+  .panel { width: 100%; max-height: 42vh; border-right: 0; border-bottom: 1px solid var(--panel-line); }
+  .view { min-height: 58vh; }
+}

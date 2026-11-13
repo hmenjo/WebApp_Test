@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CosmosX シャワービュー</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <aside class="panel">
+    <header class="brand">
+      <p class="eyebrow">CosmosX · FirstKiss</p>
+      <h1>空気シャワー</h1>
+      <p class="lead">trace の粒子軌跡を、ブラウザ上でマウス回転します。</p>
+    </header>
+
+    <p class="source" id="source">読み込み前</p>
+    <p class="first" id="first"></p>
+
+    <section>
+      <h2>操作</h2>
+      <ul class="ops">
+        <li>ドラッグで回転</li>
+        <li>ホイールで拡大</li>
+        <li>右ドラッグで移動</li>
+      </ul>
+      <div class="views" role="group" aria-label="視点">
+        <button type="button" data-view="iso" class="is-on">斜め <kbd>0</kbd></button>
+        <button type="button" data-view="top">上から <kbd>1</kbd></button>
+        <button type="button" data-view="xz">横 XZ <kbd>2</kbd></button>
+        <button type="button" data-view="yz">横 YZ <kbd>3</kbd></button>
+      </div>
+    </section>
+
+    <section>
+      <h2>粒子</h2>
+      <p class="hint">数字は「表示中 / ファイル内」。ガンマと中性子は showtrace と同様に描きません。</p>
+      <div class="species" id="species"></div>
+    </section>
+
+    <section>
+      <h2>運動エネルギー</h2>
+      <p class="hint">トラック先頭の値です。showtrace.py の既定は e± 10 MeV、μ 2 GeV、ハドロン 0.3 GeV。</p>
+      <label class="slider">
+        <span>電子・陽電子 <b id="read-em">—</b></span>
+        <input id="cut-em" type="range" min="0" max="1000" value="0" />
+      </label>
+      <label class="slider">
+        <span>ミューオン <b id="read-mu">—</b></span>
+        <input id="cut-mu" type="range" min="0" max="1000" value="0" />
+      </label>
+      <label class="slider">
+        <span>π / K・核子 <b id="read-h">—</b></span>
+        <input id="cut-h" type="range" min="0" max="1000" value="0" />
+      </label>
+      <div class="row">
+        <button type="button" id="cut-showtrace">showtrace のしきい値</button>
+        <button type="button" id="cut-all">収録分を全部</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>範囲</h2>
+      <p class="bounds" id="bounds">—</p>
+      <p class="hint" id="grid-note"></p>
+    </section>
+
+    <section>
+      <h2>別の trace</h2>
+      <label class="file">
+        ファイルを開く
+        <input id="file" type="file" />
+      </label>
+      <p class="hint">.cxs か、showtrace と同じテキスト trace をドロップできます。大きい trace は下のコマンドで .cxs にしてから開くと軽いです。</p>
+      <details>
+        <summary>テキスト trace の取り込み下限</summary>
+        <div class="bake">
+          <label>e± <input id="bake-em" type="number" min="0" step="0.01" value="0.05" /> GeV</label>
+          <label>μ <input id="bake-mu" type="number" min="0" step="0.1" value="0.3" /> GeV</label>
+          <label>ハドロン <input id="bake-h" type="number" min="0" step="0.1" value="0.1" /> GeV</label>
+          <label>点数 <input id="bake-pts" type="number" min="2" max="64" step="1" value="12" /></label>
+        </div>
+      </details>
+      <details>
+        <summary>起動と変換</summary>
+        <pre>cd web
+python3 -m http.server 8765</pre>
+        <pre>python3 scripts/trace_to_cxs.py \
+  cosmosX.old/Application/Example/FirstKiss/trace1 \
+  -o web/data/firstkiss.cxs</pre>
+      </details>
+    </section>
+  </aside>
+
+  <main class="view">
+    <canvas id="stage" tabindex="0" aria-label="シャワーの3次元表示"></canvas>
+    <p class="hud">ドラッグで回転 · ホイールで拡大 · 右ドラッグで移動</p>
+    <div class="overlay" id="overlay">
+      <div class="card">
+        <p id="overlay-text">trace を読み込んでいます</p>
+        <div class="bar"><div id="overlay-bar"></div></div>
+      </div>
+    </div>
+  </main>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "./vendor/three.module.js"
+    }
+  }
+  </script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
