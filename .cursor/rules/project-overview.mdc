@@ -1,0 +1,31 @@
+---
+description: CosmosX WebApp_Test の目的・構成・触ってはいけないもの
+alwaysApply: true
+---
+
+# プロジェクト概要
+
+CosmosX 空気シャワーの **trace** をブラウザで見る 3D ビューア（FirstKiss サンプル付き）。`web/` 配下の静的サイトと、`scripts/trace_to_cxs.py` の変換器だけ。React / Vite などのビルドは使わない。
+
+## 構成
+
+- `web/app.js` — Three.js シーン、OrbitControls、`.cxs` / テキスト trace の読み込み、UI 接続
+- `web/index.html`, `web/style.css` — 日本語の操作パネルとキャンバス
+- `web/data/firstkiss.cxs` — FirstKiss の `trace1` を焼いたサンプル
+- `web/vendor/` — Three.js r170 と OrbitControls（import map: `"three"` → `./vendor/three.module.js`）
+- `AGENTS.md`, `README.md` — 人と AI の入口
+
+## やってはいけないこと
+
+- `cosmosX.old/`、数百 MB 級の生 trace、`.DS_Store` をコミットしない
+- ユーザーが求めていないのに重いフレームワークを入れない
+- 粒子の色や ID 対応を変えるときは `scripts/trace_to_cxs.py` と `web/app.js` を揃え、`showtrace_pv.py` との関係を残す
+
+## 確認手順
+
+```bash
+python3 scripts/trace_to_cxs.py --self-test
+cd web && python3 -m http.server 8765
+```
+
+守ること: マウスで回る、showtrace 系に近い粒子色、γ と電荷 0 の核子は描かない、運動エネルギーはトラック先頭で判定。

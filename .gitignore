@@ -1,0 +1,21 @@
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Local CosmosX tree and huge simulation outputs (not part of the web app)
+cosmosX.old/
+**/trace[0-9]
+**/trace[0-9][0-9]
+*.trace
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Editor / local
+.idea/
+.vscode/
+*.log

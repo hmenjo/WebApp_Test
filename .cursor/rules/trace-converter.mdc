@@ -1,0 +1,27 @@
+---
+description: trace → .cxs 変換スクリプトの仕様と変更ルール
+globs: scripts/**/*.py
+alwaysApply: false
+---
+
+# Trace 変換器
+
+`scripts/trace_to_cxs.py` は **CXS1**（マジック `CXS1`、版 1）を書く。JSON メタ、AABB、粒子種ごとのパック（`n`, `ke`, `charge`, `xyz…`）。
+
+## テキスト trace
+
+空行区切りの折れ線。1 行は `x y z id ke charge path`。エネルギーカットは **先頭点**（`showtrace_pv.py` と同じ）。γ（`id==1`）と中性子（`id==6`, `q==0`）は捨て、原子核（`id==9`）は残す。
+
+## フォーマットを変えるとき
+
+1. `VERSION` を上げるか、`web/app.js` 側で後方互換を保つ
+2. `python3 scripts/trace_to_cxs.py --self-test` を実行する
+3. bake やパッキングが変わったら `web/data/firstkiss.cxs` を作り直す:
+
+```bash
+python3 scripts/trace_to_cxs.py \
+  cosmosX.old/Application/Example/FirstKiss/trace1 \
+  -o web/data/firstkiss.cxs
+```
+
+既定の bake 下限は、Web サンプルを軽くするため showtrace より少し高め。画面上の表示しきい値は、UI で showtrace 相当（e± 10 MeV / μ 2 GeV / ハドロン 0.3 GeV）に合わせられる。

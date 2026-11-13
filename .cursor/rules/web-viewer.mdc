@@ -1,0 +1,15 @@
+---
+description: Three.js ビューア (web/) の描画・UI 慣習
+globs: web/**/*.{js,html,css}
+alwaysApply: false
+---
+
+# Web ビューア
+
+- 配信は `web/` から（`python3 -m http.server`）。ES modules + import map。バンドラなし。
+- 座標: データは CosmosX の `(x, y, z)`。ジオメトリを組むときは `(x, z, y)` にして高さを上向きにする。
+- 粒子キー: `e+`, `e-`, `mu`, `piK`, `N`, `A` — 色は `scripts/trace_to_cxs.py` と揃える。
+- CXS1 は `parseCxs`、テキストは `parseTrace`。フォーマット変更は先に Python 側の書き出しを更新する。
+- トラックごとにメッシュを増やさず、`LineSegments` とエネルギーフィルタを優先。カメラは外れ値いっぱいの AABB ではなく、分位点の `frameBox` で枠を取る。
+- UI 文言は日本語。回転・ホイール拡大・右ドラッグ移動、視点プリセット 0–3 が分かるようにする。
+- vendor 更新時は Three の版を揃え、OrbitControls が `"three"` から import できる状態を保つ。
