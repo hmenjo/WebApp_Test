@@ -9,6 +9,10 @@ cosmosX.old/
 **/trace[0-9][0-9]
 *.trace
 
+# Large shower .cxs samples (download separately; only the default demo is tracked)
+web/data/*.cxs
+!web/data/p_1TeV_0.9_1_New.cxs
+
 # Python
 __pycache__/
 *.py[cod]

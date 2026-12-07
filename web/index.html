@@ -2,47 +2,86 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>CosmosX シャワービュー</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>空気シャワービューアー</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
-  <aside class="panel">
+  <button type="button" class="panel-toggle" id="panel-toggle" aria-expanded="true" aria-controls="panel">
+    メニュー
+  </button>
+
+  <aside class="panel" id="panel">
     <header class="brand">
-      <p class="eyebrow">CosmosX · FirstKiss</p>
-      <h1>空気シャワー</h1>
-      <p class="lead">trace の粒子軌跡を、ブラウザ上でマウス回転します。</p>
+      <h1>空気シャワービューアー</h1>
+      <p class="lead">宇宙から飛来した高エネルギー粒子（宇宙線）が大気中で反応してシャワーとなって降り注ぐ様子を見てみよう。</p>
     </header>
 
-    <p class="source" id="source">読み込み前</p>
+    <section class="dataset">
+      <h2>到来した宇宙線</h2>
+      <p class="hint">表示するシミュレーションを選べます。今後サンプルを増やしていきます。</p>
+      <label class="select">
+        <span class="sr-only">到来した宇宙線</span>
+        <select id="dataset-select" aria-label="到来した宇宙線"></select>
+      </label>
+    </section>
+
+    <p class="event" id="event">読み込み前</p>
     <p class="first" id="first"></p>
 
-    <section>
-      <h2>操作</h2>
-      <ul class="ops">
-        <li>ドラッグで回転</li>
-        <li>ホイールで拡大</li>
-        <li>右ドラッグで移動</li>
-      </ul>
-      <div class="views" role="group" aria-label="視点">
-        <button type="button" data-view="iso" class="is-on">斜め <kbd>0</kbd></button>
-        <button type="button" data-view="top">上から <kbd>1</kbd></button>
-        <button type="button" data-view="xz">横 XZ <kbd>2</kbd></button>
-        <button type="button" data-view="yz">横 YZ <kbd>3</kbd></button>
+    <section class="guide" id="guide" aria-label="10分ガイド">
+      <div class="guide-top">
+        <h2>10分ガイド</h2>
+        <span class="guide-step" id="guide-step">1 / 3</span>
+      </div>
+      <p class="guide-text" id="guide-text"></p>
+      <div class="row">
+        <button type="button" id="guide-back" disabled>戻る</button>
+        <button type="button" id="guide-next" class="is-on">次へ</button>
+        <button type="button" id="guide-skip" class="ghost">スキップ</button>
       </div>
     </section>
 
     <section>
-      <h2>粒子</h2>
-      <p class="hint">数字は「表示中 / ファイル内」。ガンマと中性子は showtrace と同様に描きません。</p>
-      <div class="species" id="species"></div>
+      <h2>視点</h2>
+      <p class="hint">まずは形をいろいろ見てみましょう。</p>
+      <div class="views" role="group" aria-label="視点">
+        <button type="button" data-view="iso" class="is-on">斜め</button>
+        <button type="button" data-view="xz">横から</button>
+        <button type="button" data-view="top">上から</button>
+        <button type="button" data-view="yz">横（別方向）</button>
+      </div>
+      <div class="row tools">
+        <button type="button" id="btn-reset">最初の見方に戻す</button>
+        <button type="button" id="btn-pan">移動モード</button>
+        <button type="button" id="btn-zoom-in" aria-label="拡大">＋</button>
+        <button type="button" id="btn-zoom-out" aria-label="縮小">−</button>
+      </div>
+      <ul class="ops">
+        <li>1本指／左ドラッグで回転</li>
+        <li>ピンチまたは ± で拡大</li>
+        <li>2本指、または「移動モード」で平行移動</li>
+      </ul>
     </section>
 
     <section>
-      <h2>運動エネルギー</h2>
-      <p class="hint">トラック先頭の値です。showtrace.py の既定は e± 10 MeV、μ 2 GeV、ハドロン 0.3 GeV。</p>
+      <h2>粒子の種類</h2>
+      <p class="hint">色ごとに種類が違います。ガンマ線・中性子・ニュートリノも表示できます。チェックを外すとその種類だけ消えます。</p>
+      <div class="species" id="species"></div>
+      <div class="row">
+        <button type="button" id="species-all">すべて表示</button>
+        <button type="button" id="species-mu-only">ミューオンだけ</button>
+        <button type="button" id="species-g-only">ガンマ線だけ</button>
+        <button type="button" id="species-n-only">中性子だけ</button>
+        <button type="button" id="species-nu-only">ニュートリノだけ</button>
+      </div>
+    </section>
+
+    <section>
+      <h2>エネルギーの目安</h2>
+      <p class="hint">右に動かすと、よりエネルギーの大きい飛跡だけ残ります。.cxs には 10 MeV 以上が収録されています。</p>
       <label class="slider">
-        <span>電子・陽電子 <b id="read-em">—</b></span>
+        <span>電子・陽電子・ガンマ線 <b id="read-em">—</b></span>
         <input id="cut-em" type="range" min="0" max="1000" value="0" />
       </label>
       <label class="slider">
@@ -50,54 +89,55 @@
         <input id="cut-mu" type="range" min="0" max="1000" value="0" />
       </label>
       <label class="slider">
-        <span>π / K・核子 <b id="read-h">—</b></span>
+        <span>パイオン／核子・中性子 <b id="read-h">—</b></span>
         <input id="cut-h" type="range" min="0" max="1000" value="0" />
       </label>
+      <label class="slider">
+        <span>ニュートリノ <b id="read-nu">—</b></span>
+        <input id="cut-nu" type="range" min="0" max="1000" value="0" />
+      </label>
       <div class="row">
-        <button type="button" id="cut-showtrace">showtrace のしきい値</button>
-        <button type="button" id="cut-all">収録分を全部</button>
+        <button type="button" id="cut-all">はじめの設定に戻す</button>
       </div>
     </section>
 
     <section>
-      <h2>範囲</h2>
+      <h2>大きさの目安</h2>
       <p class="bounds" id="bounds">—</p>
       <p class="hint" id="grid-note"></p>
     </section>
 
-    <section>
-      <h2>別の trace</h2>
+    <details class="advanced">
+      <summary>発展・この教材について</summary>
+      <p class="hint">研究向けの詳細や、手元のファイル読み込みはここにあります。</p>
+      <p class="hint" id="about-tech">表示データは空気シャワーシミュレーションの軌跡を再構成したものです。</p>
+      <div class="row">
+        <button type="button" id="cut-showtrace">研究用のしきい値</button>
+      </div>
       <label class="file">
-        ファイルを開く
+        別のデータを開く
         <input id="file" type="file" />
       </label>
-      <p class="hint">.cxs か、showtrace と同じテキスト trace をドロップできます。大きい trace は下のコマンドで .cxs にしてから開くと軽いです。</p>
+      <p class="source" id="source" hidden></p>
       <details>
-        <summary>テキスト trace の取り込み下限</summary>
+        <summary>テキストデータの取り込み下限</summary>
         <div class="bake">
-          <label>e± <input id="bake-em" type="number" min="0" step="0.01" value="0.05" /> GeV</label>
-          <label>μ <input id="bake-mu" type="number" min="0" step="0.1" value="0.3" /> GeV</label>
-          <label>ハドロン <input id="bake-h" type="number" min="0" step="0.1" value="0.1" /> GeV</label>
+          <label>e± <input id="bake-em" type="number" min="0" step="0.01" value="0.01" /> GeV</label>
+          <label>μ <input id="bake-mu" type="number" min="0" step="0.01" value="0.01" /> GeV</label>
+          <label>ハドロン <input id="bake-h" type="number" min="0" step="0.01" value="0.01" /> GeV</label>
           <label>点数 <input id="bake-pts" type="number" min="2" max="64" step="1" value="12" /></label>
         </div>
       </details>
-      <details>
-        <summary>起動と変換</summary>
-        <pre>cd web
-python3 -m http.server 8765</pre>
-        <pre>python3 scripts/trace_to_cxs.py \
-  cosmosX.old/Application/Example/FirstKiss/trace1 \
-  -o web/data/firstkiss.cxs</pre>
-      </details>
-    </section>
+    </details>
   </aside>
 
   <main class="view">
-    <canvas id="stage" tabindex="0" aria-label="シャワーの3次元表示"></canvas>
-    <p class="hud">ドラッグで回転 · ホイールで拡大 · 右ドラッグで移動</p>
+    <canvas id="stage" tabindex="0" aria-label="空気シャワーの3次元表示"></canvas>
+    <p class="hud" id="hud">ドラッグで回転 · ピンチまたは ± で拡大</p>
+    <div class="guide-chip" id="guide-chip" hidden></div>
     <div class="overlay" id="overlay">
       <div class="card">
-        <p id="overlay-text">trace を読み込んでいます</p>
+        <p id="overlay-text">シャワーを読み込んでいます</p>
         <div class="bar"><div id="overlay-bar"></div></div>
       </div>
     </div>
