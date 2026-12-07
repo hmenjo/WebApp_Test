@@ -9,10 +9,10 @@ each track is a run of lines
 separated by a blank line. Coordinates are whatever CosmosX wrote for the
 Trace setting (metres in the usual FirstKiss 3-D trace).
 
-Energy cuts match those viewers, except the kinetic energy compared with the
-cut is the first point of the track (birth energy, as in showtrace_pv.py).
-showtrace.py compares the last point instead. Gamma is omitted, neutrons
-(id 6, charge 0) are omitted, and nuclei (id 9) are kept.
+Energy cuts use the first point of the track (birth energy, as in
+showtrace_pv.py). Default bake floor is 10 MeV (0.01 GeV) for all species to
+limit file size. Neutrons (id 6, charge 0), gamma (id 1), and neutrinos
+(id 7, 8, 34) are kept when above the cut.
 
 Example
     python3 scripts/trace_to_cxs.py \\
@@ -34,24 +34,31 @@ VERSION = 1
 
 # key, label, color. Order is the order written into the file.
 SPECIES = (
+    ("g", "ガンマ線 γ", "#4deeea"),
     ("e+", "陽電子 e+", "#ff3b3b"),
     ("e-", "電子 e−", "#ffe14a"),
     ("mu", "ミューオン μ", "#4da3ff"),
     ("piK", "π / K", "#3dde7a"),
-    ("N", "核子", "#ff4dff"),
+    ("N", "核子（荷電）", "#ff4dff"),
+    ("n", "中性子 n", "#9eb0c4"),
     ("A", "原子核", "#f4f4f4"),
+    ("nu", "ニュートリノ ν", "#d4c4ff"),
 )
 
 
 def classify(pid: int, charge: int) -> str | None:
+    if pid == 1:
+        return "g"
     if pid == 2:
         return "e+" if charge > 0 else "e-"
     if pid == 3:
         return "mu"
     if pid in (4, 5):
         return "piK"
-    if pid == 6 and charge != 0:
-        return "N"
+    if pid == 6:
+        return "N" if charge != 0 else "n"
+    if pid in (7, 8, 34):
+        return "nu"
     if pid == 9:
         return "A"
     return None
@@ -64,8 +71,10 @@ def pass_energy(pid: int, ke: float, eth_em: float, eth_mu: float, eth_h: float)
         return ke > eth_mu
     if pid in (4, 5, 6):
         return ke > eth_h
+    if pid in (7, 8, 34):
+        return ke > eth_em
     if pid == 9:
-        return True
+        return ke > eth_h
     return False
 
 
@@ -191,7 +200,7 @@ def convert(
                 cur = downsample(cur, 40_000)
         flush()
 
-    if counts["e+"] + counts["e-"] + counts["mu"] + counts["piK"] + counts["N"] + counts["A"] == 0:
+    if sum(counts.values()) == 0:
         raise SystemExit(f"no drawable tracks in {path}")
 
     try:
@@ -223,7 +232,7 @@ def convert(
         "notes": (
             "色は Vis/showtrace_pv.py と ReadTraceMacro.C に合わせています。"
             "しきい値はトラック先頭の運動エネルギーです。"
-            "ガンマと電荷 0 の核子は描きません。"
+            "中性子・ガンマ線・ニュートリノを含めます。既定の取り込み下限は 10 MeV です。"
         ),
     }
     return meta, bounds, payloads, counts
@@ -314,6 +323,12 @@ def self_test() -> None:
             "",
             "0 0 20 6 1 1 0",
             "0 0 0 6 0.8 1 0",
+            "",
+            "0 1 25 6 0.05 0 0",
+            "0 2 5 6 0.02 0 0",
+            "",
+            "4 0 90 7 2 0 0",
+            "5 0 40 7 1.5 0 0",
         ]
     )
     with tempfile.TemporaryDirectory() as tmp:
@@ -321,11 +336,11 @@ def self_test() -> None:
         dst = Path(tmp) / "out.cxs"
         src.write_text(text + "\n", encoding="utf-8")
         meta, bounds, payloads, counts = convert(
-            src, 0.05, 2.0, 0.3, 12, 0.05, 2.0, 0.3
+            src, 0.01, 0.01, 0.01, 12, 0.01, 0.01, 0.01
         )
         write_cxs(dst, meta, bounds, payloads, counts)
         got, samples = read_cxs(dst)
-        expect = {"e+": 1, "e-": 1, "mu": 1, "piK": 1, "N": 1, "A": 1}
+        expect = {"g": 1, "e+": 1, "e-": 1, "mu": 1, "piK": 1, "N": 1, "n": 1, "A": 1, "nu": 1}
         if got["counts"] != expect:
             raise SystemExit(f"self-test counts {got['counts']} != {expect}")
         if got["first"]["pid"] != 9 or abs(got["first"]["ke"] - 1400) > 1e-3:
@@ -343,12 +358,12 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("trace", nargs="?", type=Path, default=default_in)
     p.add_argument("-o", "--output", type=Path, default=default_out)
-    p.add_argument("--eth-em", type=float, default=0.05, help="bake cut for e±, gamma [GeV]")
-    p.add_argument("--eth-mu", type=float, default=0.3, help="bake cut for muons [GeV]")
-    p.add_argument("--eth-h", type=float, default=0.1, help="bake cut for hadrons [GeV]")
-    p.add_argument("--show-em", type=float, default=0.05, help="initial slider for e± [GeV]")
-    p.add_argument("--show-mu", type=float, default=2.0, help="initial slider for muons [GeV]")
-    p.add_argument("--show-h", type=float, default=0.3, help="initial slider for hadrons [GeV]")
+    p.add_argument("--eth-em", type=float, default=0.01, help="bake cut for e±, gamma, nu [GeV] (default 10 MeV)")
+    p.add_argument("--eth-mu", type=float, default=0.01, help="bake cut for muons [GeV] (default 10 MeV)")
+    p.add_argument("--eth-h", type=float, default=0.01, help="bake cut for hadrons/neutrons/nuclei [GeV] (default 10 MeV)")
+    p.add_argument("--show-em", type=float, default=0.01, help="initial slider for e± / gamma [GeV]")
+    p.add_argument("--show-mu", type=float, default=0.01, help="initial slider for muons [GeV]")
+    p.add_argument("--show-h", type=float, default=0.01, help="initial slider for hadrons [GeV]")
     p.add_argument("--max-pts", type=int, default=12, help="points kept per track")
     p.add_argument("--self-test", action="store_true")
     args = p.parse_args()

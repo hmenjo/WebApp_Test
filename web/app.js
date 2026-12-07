@@ -2,17 +2,50 @@ import * as THREE from "three";
 import { OrbitControls } from "./vendor/OrbitControls.js";
 
 const SPECIES = [
-  { key: "e+", label: "陽電子 e+", color: "#ff3b3b", group: "em" },
-  { key: "e-", label: "電子 e−", color: "#ffe14a", group: "em" },
-  { key: "mu", label: "ミューオン μ", color: "#4da3ff", group: "mu" },
-  { key: "piK", label: "π / K", color: "#3dde7a", group: "h" },
-  { key: "N", label: "核子", color: "#ff4dff", group: "h" },
-  { key: "A", label: "原子核", color: "#f4f4f4", group: "a" },
+  { key: "g", label: "ガンマ線", blurb: "光の仲間。電場・磁場のない電磁波の粒子", color: "#4deeea", group: "em" },
+  { key: "e+", label: "陽電子", blurb: "電子の反粒子。対消滅なども起こす", color: "#ff3b3b", group: "em" },
+  { key: "e-", label: "電子", blurb: "軽い電荷を持つ粒子。シャワーの大部分", color: "#ffe14a", group: "em" },
+  { key: "mu", label: "ミューオン", blurb: "物質をよく通り抜ける重い電子の仲間", color: "#4da3ff", group: "mu" },
+  { key: "piK", label: "パイオン／ケイオン", blurb: "衝突で生まれやすい中間子", color: "#3dde7a", group: "h" },
+  { key: "N", label: "核子（荷電）", blurb: "陽子など、電荷を持つ核子", color: "#ff4dff", group: "h" },
+  { key: "n", label: "中性子", blurb: "電荷のない核子。物質中でよく散乱する", color: "#9eb0c4", group: "h" },
+  { key: "A", label: "原子核", blurb: "もとになる重い粒子（入射など）", color: "#f4f4f4", group: "a" },
+  { key: "nu", label: "ニュートリノ", blurb: "ほとんど何とも反応しない、とても軽い粒子", color: "#d4c4ff", group: "nu" },
+];
+
+const GUIDE_STEPS = [
+  {
+    title: "形を見る",
+    text: "「斜め」「横から」「上から」を押して、シャワーの形を確かめてください。指やマウスで画面をドラッグすると回せます。",
+    chip: "視点ボタンで、シャワーの形をいろいろな方向から見てみよう",
+    enter() {
+      setSpeciesVisibility((spec) => !DEFAULT_HIDDEN.has(spec.key));
+      frame("iso");
+    },
+  },
+  {
+    title: "粒子の色",
+    text: "色は粒子の種類です。ガンマ線とニュートリノは最初オフです。一度「ミューオンだけ」を押し、青い線が残るか見てください。",
+    chip: "「ガンマ線だけ」「中性子だけ」「ニュートリノだけ」も試してみよう",
+    enter() {
+      frame("xz");
+    },
+  },
+  {
+    title: "エネルギー",
+    text: "「エネルギーの目安」を右へ動かすと、エネルギーの大きい飛跡だけが残ります。講義で聞いた種類と、画面の色を対応させてみましょう。",
+    chip: "スライダーを動かすと、残る線の本数が変わるよ",
+    enter() {
+      frame("iso");
+    },
+  },
 ];
 
 const SPECIES_BY_KEY = Object.fromEntries(SPECIES.map((s) => [s.key, s]));
 
-const SLIDER_MAX = { em: 20, mu: 100, h: 100 };
+const SLIDER_MAX = { em: 20, mu: 100, h: 100, nu: 100 };
+const DEFAULT_HIDDEN = new Set(["g", "nu"]);
+const DEFAULT_CUTS = { em: 0.01, mu: 0.01, h: 0.01, nu: 1.0 };
 
 const canvas = document.getElementById("stage");
 const overlay = document.getElementById("overlay");
@@ -55,20 +88,27 @@ scene.add(trackRoot);
 
 const state = {
   model: null,
-  shown: Object.fromEntries(SPECIES.map((s) => [s.key, true])),
-  cuts: { em: 0.05, mu: 2, h: 0.3 },
-  floors: { em: 0.05, mu: 0.3, h: 0.1 },
+  shown: Object.fromEntries(SPECIES.map((s) => [s.key, !DEFAULT_HIDDEN.has(s.key)])),
+  cuts: { ...DEFAULT_CUTS },
+  floors: { em: 0.01, mu: 0.01, h: 0.01, nu: 0.01 },
   view: "iso",
+  panMode: false,
+  guideIndex: 0,
+  guideDone: false,
+  datasets: [],
+  datasetId: null,
 };
 
 const speciesBox = document.getElementById("species");
 for (const spec of SPECIES) {
   const label = document.createElement("label");
   label.dataset.key = spec.key;
+  const initiallyOn = !DEFAULT_HIDDEN.has(spec.key);
+  label.classList.toggle("off", !initiallyOn);
   label.innerHTML = `
-    <input type="checkbox" checked />
+    <input type="checkbox" ${initiallyOn ? "checked" : ""} />
     <i class="swatch" style="background:${spec.color}"></i>
-    <span>${spec.label}</span>
+    <span class="name"><strong>${spec.label}</strong><small>${spec.blurb}</small></span>
     <span class="count">—</span>`;
   label.querySelector("input").addEventListener("change", (event) => {
     state.shown[spec.key] = event.target.checked;
@@ -77,6 +117,85 @@ for (const spec of SPECIES) {
     if (mesh) mesh.visible = event.target.checked;
   });
   speciesBox.appendChild(label);
+}
+
+function setSpeciesVisibility(predicate) {
+  for (const spec of SPECIES) {
+    const on = Boolean(predicate(spec));
+    state.shown[spec.key] = on;
+    const row = speciesBox.querySelector(`[data-key="${spec.key}"]`);
+    if (!row) continue;
+    row.querySelector("input").checked = on;
+    row.classList.toggle("off", !on);
+    const mesh = trackRoot.getObjectByName(spec.key);
+    if (mesh) mesh.visible = on;
+  }
+}
+
+function setPanMode(on) {
+  state.panMode = on;
+  const button = document.getElementById("btn-pan");
+  button.classList.toggle("is-on", on);
+  button.setAttribute("aria-pressed", on ? "true" : "false");
+  controls.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+  controls.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+  const hud = document.getElementById("hud");
+  hud.textContent = on
+    ? "移動モード中 · ドラッグで平行移動 · もう一度押すと回転に戻る"
+    : "ドラッグで回転 · ピンチまたは ± で拡大 · 2本指で移動";
+}
+
+function zoomBy(factor) {
+  const offset = camera.position.clone().sub(controls.target);
+  offset.multiplyScalar(factor);
+  const next = controls.target.clone().add(offset);
+  const distance = next.distanceTo(controls.target);
+  if (distance < 200 || distance > controls.maxDistance) return;
+  camera.position.copy(next);
+  controls.update();
+}
+
+function renderGuide() {
+  const box = document.getElementById("guide");
+  const chip = document.getElementById("guide-chip");
+  if (state.guideDone) {
+    box.hidden = true;
+    chip.hidden = true;
+    return;
+  }
+  const step = GUIDE_STEPS[state.guideIndex];
+  document.getElementById("guide-step").textContent = `${state.guideIndex + 1} / ${GUIDE_STEPS.length}`;
+  document.getElementById("guide-text").textContent = step.text;
+  chip.hidden = false;
+  chip.textContent = step.chip;
+  document.getElementById("guide-back").disabled = state.guideIndex === 0;
+  document.getElementById("guide-next").textContent =
+    state.guideIndex === GUIDE_STEPS.length - 1 ? "完了" : "次へ";
+}
+
+function goGuide(index) {
+  state.guideIndex = Math.max(0, Math.min(GUIDE_STEPS.length - 1, index));
+  GUIDE_STEPS[state.guideIndex].enter();
+  renderGuide();
+}
+
+function applyDefaultViewSettings() {
+  setSpeciesVisibility((spec) => !DEFAULT_HIDDEN.has(spec.key));
+  state.cuts = {
+    em: Math.max(state.floors.em, DEFAULT_CUTS.em),
+    mu: Math.max(state.floors.mu, DEFAULT_CUTS.mu),
+    h: Math.max(state.floors.h, DEFAULT_CUTS.h),
+    nu: Math.max(state.floors.nu, DEFAULT_CUTS.nu),
+  };
+  syncSliders();
+  rebuildTracks();
+}
+
+function finishGuide() {
+  state.guideDone = true;
+  renderGuide();
+  applyDefaultViewSettings();
+  frame("iso");
 }
 
 function setOverlay(text, ratio) {
@@ -122,9 +241,11 @@ function readCutsFromSliders() {
   state.cuts.em = energyFromSlider(document.getElementById("cut-em"), state.floors.em, SLIDER_MAX.em);
   state.cuts.mu = energyFromSlider(document.getElementById("cut-mu"), state.floors.mu, SLIDER_MAX.mu);
   state.cuts.h = energyFromSlider(document.getElementById("cut-h"), state.floors.h, SLIDER_MAX.h);
+  state.cuts.nu = energyFromSlider(document.getElementById("cut-nu"), state.floors.nu, SLIDER_MAX.nu);
   document.getElementById("read-em").textContent = `≥ ${fmtGeV(state.cuts.em)}`;
   document.getElementById("read-mu").textContent = `≥ ${fmtGeV(state.cuts.mu)}`;
   document.getElementById("read-h").textContent = `≥ ${fmtGeV(state.cuts.h)}`;
+  document.getElementById("read-nu").textContent = `≥ ${fmtGeV(state.cuts.nu)}`;
 }
 
 function syncSliders() {
@@ -132,6 +253,7 @@ function syncSliders() {
   document.getElementById("cut-em").value = String(sliderFromEnergy(cuts.em, floors.em, SLIDER_MAX.em));
   document.getElementById("cut-mu").value = String(sliderFromEnergy(cuts.mu, floors.mu, SLIDER_MAX.mu));
   document.getElementById("cut-h").value = String(sliderFromEnergy(cuts.h, floors.h, SLIDER_MAX.h));
+  document.getElementById("cut-nu").value = String(sliderFromEnergy(cuts.nu, floors.nu, SLIDER_MAX.nu));
   readCutsFromSliders();
 }
 
@@ -205,10 +327,12 @@ function parseCxs(buffer) {
 }
 
 function classify(pid, charge) {
+  if (pid === 1) return "g";
   if (pid === 2) return charge > 0 ? "e+" : "e-";
   if (pid === 3) return "mu";
   if (pid === 4 || pid === 5) return "piK";
-  if (pid === 6 && charge !== 0) return "N";
+  if (pid === 6) return charge !== 0 ? "N" : "n";
+  if (pid === 7 || pid === 8 || pid === 34) return "nu";
   if (pid === 9) return "A";
   return null;
 }
@@ -217,7 +341,8 @@ function passBake(pid, ke, cuts) {
   if (pid === 1 || pid === 2) return ke > cuts.eth_em;
   if (pid === 3) return ke > cuts.eth_mu;
   if (pid === 4 || pid === 5 || pid === 6) return ke > cuts.eth_h;
-  if (pid === 9) return true;
+  if (pid === 7 || pid === 8 || pid === 34) return ke > cuts.eth_em;
+  if (pid === 9) return ke > cuts.eth_h;
   return false;
 }
 
@@ -388,9 +513,10 @@ async function parseTrace(file, cuts, onProgress) {
         max_pts: cuts.max_pts,
       },
       display: {
-        eth_em: Math.max(cuts.eth_em, 0.05),
-        eth_mu: Math.max(cuts.eth_mu, 2),
-        eth_h: Math.max(cuts.eth_h, 0.3),
+        eth_em: Math.max(cuts.eth_em, 0.01),
+        eth_mu: Math.max(cuts.eth_mu, 0.01),
+        eth_h: Math.max(cuts.eth_h, 0.01),
+        eth_nu: Math.max(cuts.eth_em ?? 0.01, 1.0),
       },
       counts,
       first,
@@ -458,9 +584,14 @@ function rebuildTracks() {
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    const material = new THREE.LineBasicMaterial({ color: spec.color || info.color });
+    const rare = spec.key === "g" || spec.key === "n" || spec.key === "nu";
+    const material = new THREE.LineBasicMaterial({
+      color: info.color || spec.color,
+      linewidth: rare ? 2 : 1,
+    });
     const lines = new THREE.LineSegments(geometry, material);
     lines.name = spec.key;
+    lines.renderOrder = rare ? 2 : 0;
     lines.visible = state.shown[spec.key] !== false;
     trackRoot.add(lines);
   }
@@ -479,20 +610,72 @@ function countKept(spec, group) {
   return n.toLocaleString("ja-JP");
 }
 
-function makeSprite(text, color) {
+function makeSprite(text, color, options = {}) {
+  const fontSize = options.fontSize || 56;
+  const font = `${fontSize}px "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif`;
+  const probe = document.createElement("canvas").getContext("2d");
+  probe.font = font;
+  const textWidth = Math.ceil(probe.measureText(text).width);
   const board = document.createElement("canvas");
-  board.width = 256;
-  board.height = 128;
+  board.width = options.width || Math.min(1024, Math.max(256, textWidth + 48));
+  board.height = options.height || Math.max(128, fontSize + 40);
   const ctx = board.getContext("2d");
-  ctx.clearRect(0, 0, 256, 128);
-  ctx.font = "64px sans-serif";
+  ctx.clearRect(0, 0, board.width, board.height);
+  ctx.font = font;
   ctx.fillStyle = color;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, 128, 64);
+  if (options.shadow) {
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillText(text, board.width / 2 + 2, board.height / 2 + 2);
+    ctx.fillStyle = color;
+  }
+  ctx.fillText(text, board.width / 2, board.height / 2);
   const texture = new THREE.CanvasTexture(board);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+  texture.needsUpdate = true;
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, opacity: options.opacity ?? 0.92 }),
+  );
   return sprite;
+}
+
+function setSpriteScale(sprite, worldHeight) {
+  const image = sprite.material.map.image;
+  sprite.scale.set(worldHeight * (image.width / image.height), worldHeight, 1);
+}
+
+const VIEW_CEILING_M = 50_000;
+
+function addMountain(group, x, z, groundY, height, radius, color) {
+  const mesh = new THREE.Mesh(
+    new THREE.ConeGeometry(radius, height, 5),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35 }),
+  );
+  mesh.position.set(x, groundY + height / 2, z);
+  group.add(mesh);
+}
+
+function addScaleLine(points, color, opacity = 0.75) {
+  const geometry = new THREE.BufferGeometry().setFromPoints(points);
+  decor.add(new THREE.Line(geometry, new THREE.LineBasicMaterial({ color, transparent: true, opacity })));
+}
+
+function addAxisMarks({ origin, axis, marks, labelPrefix, color, labelSide }) {
+  const start = origin.clone().add(axis.clone().multiplyScalar(marks[0]));
+  const end = origin.clone().add(axis.clone().multiplyScalar(marks[marks.length - 1]));
+  addScaleLine([start, end], color, 0.85);
+  for (const metres of marks) {
+    const point = origin.clone().add(axis.clone().multiplyScalar(metres));
+    const side = labelSide.clone().normalize().multiplyScalar(700);
+    addScaleLine([point.clone().sub(side), point.clone().add(side)], color, 0.8);
+    const km = metres / 1000;
+    const text = metres === 0 ? `${labelPrefix} 0 km` : `${labelPrefix} ${km >= 0 ? "+" : ""}${km.toFixed(0)} km`;
+    const label = makeSprite(text, "#d7e1ef", { fontSize: 48, shadow: true, opacity: 0.95 });
+    label.position.copy(point).add(side.clone().multiplyScalar(2.8));
+    label.position.y += 120;
+    setSpriteScale(label, 1700);
+    decor.add(label);
+  }
 }
 
 function setDecor(bounds) {
@@ -500,40 +683,89 @@ function setDecor(bounds) {
   const [xmin, ymin, zmin, xmax, ymax, zmax] = bounds;
   const cx = (xmin + xmax) / 2;
   const cy = (ymin + ymax) / 2;
-  const span = Math.max(xmax - xmin, ymax - ymin, 1000);
+  const spanXY = Math.max(xmax - xmin, ymax - ymin, 4000);
+  const heightSpan = Math.max(zmax - zmin, 5000);
   const groundY = zmin <= 0 && zmax >= 0 ? 0 : zmin;
-  const grid = new THREE.GridHelper(span * 1.35, 10, 0x415064, 0x243041);
+  const gridSpan = Math.max(spanXY * 1.5, 12000);
+  const grid = new THREE.GridHelper(gridSpan, 12, 0x415064, 0x243041);
   grid.position.set(cx, groundY, cy);
   decor.add(grid);
 
-  const origin = new THREE.Group();
-  origin.position.set(cx, groundY, cy);
-  const length = span * 0.28;
-  const axes = [
-    { dir: new THREE.Vector3(1, 0, 0), color: "#f07178", text: "x" },
-    { dir: new THREE.Vector3(0, 0, 1), color: "#7fd99a", text: "y" },
-    { dir: new THREE.Vector3(0, 1, 0), color: "#8ecbff", text: "z" },
-  ];
-  for (const axis of axes) {
-    const geometry = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(),
-      axis.dir.clone().multiplyScalar(length),
-    ]);
-    origin.add(new THREE.Line(geometry, new THREE.LineBasicMaterial({ color: axis.color })));
-    const sprite = makeSprite(axis.text, axis.color);
-    sprite.position.copy(axis.dir).multiplyScalar(length * 1.12);
-    sprite.scale.set(length * 0.42, length * 0.21, 1);
-    origin.add(sprite);
-  }
-  decor.add(origin);
+  const scaleGroup = new THREE.Group();
+  const fuji = 3776;
+  const ridgeX = xmax + Math.max(spanXY * 0.18, 2500);
+  addMountain(scaleGroup, ridgeX, cy - spanXY * 0.08, groundY, fuji, fuji * 0.55, 0x6d7f92);
+  addMountain(scaleGroup, ridgeX + fuji * 0.7, cy + spanXY * 0.05, groundY, fuji * 0.62, fuji * 0.4, 0x5a6b7c);
+  addMountain(scaleGroup, ridgeX - fuji * 0.55, cy + spanXY * 0.12, groundY, fuji * 0.48, fuji * 0.32, 0x7a8898);
+  const fujiLabel = makeSprite("富士山 3.8 km", "#e8eef6", { fontSize: 46, shadow: true });
+  fujiLabel.position.set(ridgeX, groundY + fuji + 900, cy);
+  setSpriteScale(fujiLabel, 1800);
+  scaleGroup.add(fujiLabel);
+  decor.add(scaleGroup);
 
-  const cell = (span * 1.35) / 10;
-  document.getElementById("grid-note").textContent = `地面の格子間隔は約 ${fmtKm(cell)}。z を鉛直上向きに置いています。`;
+  const heightMarks = [0, 5000, 10000, 20000, 30000, 40000, 50000].filter((h) => h <= zmax + 500);
+  const poleX = xmin - Math.max(spanXY * 0.1, 1800);
+  addScaleLine(
+    [new THREE.Vector3(poleX, groundY, cy), new THREE.Vector3(poleX, Math.max(zmax, groundY + 1000), cy)],
+    0xb7c8de,
+    0.95,
+  );
+  const heightTitle = makeSprite("高度", "#f0f5fc", { fontSize: 52, shadow: true });
+  heightTitle.position.set(poleX - 2800, groundY + Math.min(zmax, VIEW_CEILING_M) * 0.55, cy);
+  setSpriteScale(heightTitle, 1500);
+  decor.add(heightTitle);
+  for (const h of heightMarks) {
+    const y = groundY + h;
+    addScaleLine(
+      [new THREE.Vector3(poleX - 900, y, cy), new THREE.Vector3(cx, y, cy)],
+      0x9eb4d0,
+      h === 0 || h === 50000 ? 0.55 : 0.28,
+    );
+    addScaleLine(
+      [new THREE.Vector3(poleX - 1100, y, cy), new THREE.Vector3(poleX + 1100, y, cy)],
+      0xd5e3f5,
+      0.95,
+    );
+    const label = makeSprite(h === 0 ? "地面 0 km" : `高度 ${(h / 1000).toFixed(0)} km`, "#f2f7ff", {
+      fontSize: 50,
+      shadow: true,
+      opacity: 0.98,
+    });
+    label.position.set(poleX - 3200, y, cy);
+    setSpriteScale(label, 1900);
+    decor.add(label);
+  }
+
+  const half = Math.min(Math.max(spanXY * 0.45, 8000), 20000);
+  const step = half >= 15000 ? 10000 : 5000;
+  const marks = [];
+  for (let m = -half; m <= half + 1; m += step) marks.push(Math.round(m));
+  if (!marks.includes(0)) marks.push(0);
+  marks.sort((a, b) => a - b);
+  addAxisMarks({
+    origin: new THREE.Vector3(cx, groundY + 40, cy),
+    axis: new THREE.Vector3(1, 0, 0),
+    marks,
+    labelPrefix: "x",
+    color: 0xf07178,
+    labelSide: new THREE.Vector3(0, 0, 1),
+  });
+  addAxisMarks({
+    origin: new THREE.Vector3(cx, groundY + 40, cy),
+    axis: new THREE.Vector3(0, 0, 1),
+    marks,
+    labelPrefix: "y",
+    color: 0x7fd99a,
+    labelSide: new THREE.Vector3(1, 0, 0),
+  });
+
+  document.getElementById("grid-note").textContent =
+    `高さ・x・y に km 目盛りがあります。右の山は富士山（約 3.8 km）の大きさの目安です。マス目の1辺はおよそ ${fmtKm(gridSpan / 12)}。`;
   document.getElementById("bounds").textContent =
-    `x ${fmtKm(xmin)} … ${fmtKm(xmax)}\n` +
-    `y ${fmtKm(ymin)} … ${fmtKm(ymax)}\n` +
-    `z ${fmtKm(zmin)} … ${fmtKm(zmax)}\n` +
-    "端の飛跡は画面の外まで伸びます。ホイールで引けます。";
+    `左右の広がり おおよそ ${fmtKm(xmax - xmin)}\n` +
+    `奥行き おおよそ ${fmtKm(ymax - ymin)}\n` +
+    `表示の高さ おおよそ ${fmtKm(heightSpan)}\n` +
+    "最初の視点は少し低めからシャワー全体を見下ろします。";
 }
 
 function quantile(values, p) {
@@ -559,16 +791,28 @@ function frameBox(model) {
       base += npts;
     }
   }
-  let xmin = quantile(xs, 0.02);
-  let xmax = quantile(xs, 0.98);
-  let ymin = quantile(ys, 0.02);
-  let ymax = quantile(ys, 0.98);
-  const zmin = Math.min(0, quantile(zs, 0.01));
-  const zTop = Math.max(quantile(zs, 0.98) * 1.2, zmin + 1000);
-  const padX = Math.max((xmax - xmin) * 0.2, 600);
-  const padY = Math.max((ymax - ymin) * 0.2, 600);
-  model.focus = [quantile(xs, 0.5), quantile(ys, 0.5), quantile(zs, 0.4)];
-  return [xmin - padX, ymin - padY, zmin, xmax + padX, ymax + padY, zTop];
+  const belowCeiling = { xs: [], ys: [], zs: [] };
+  for (let i = 0; i < zs.length; i += 1) {
+    if (zs[i] <= VIEW_CEILING_M * 1.05) {
+      belowCeiling.xs.push(xs[i]);
+      belowCeiling.ys.push(ys[i]);
+      belowCeiling.zs.push(zs[i]);
+    }
+  }
+  const useX = belowCeiling.xs.length >= 8 ? belowCeiling.xs : xs;
+  const useY = belowCeiling.ys.length >= 8 ? belowCeiling.ys : ys;
+  const useZ = belowCeiling.zs.length >= 8 ? belowCeiling.zs : zs;
+  let xmin = quantile(useX, 0.01);
+  let xmax = quantile(useX, 0.99);
+  let ymin = quantile(useY, 0.01);
+  let ymax = quantile(useY, 0.99);
+  const zmin = Math.min(0, quantile(useZ, 0.01), model.bounds[2]);
+  const zTop = VIEW_CEILING_M;
+  const padX = Math.max((xmax - xmin) * 0.3, 3500);
+  const padY = Math.max((ymax - ymin) * 0.3, 3500);
+  const box = [xmin - padX, ymin - padY, zmin, xmax + padX, ymax + padY, zTop];
+  model.focus = [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2];
+  return box;
 }
 
 function frame(mode) {
@@ -577,25 +821,27 @@ function frame(mode) {
   state.view = mode;
   const box = model.frame || model.bounds;
   const [xmin, ymin, zmin, xmax, ymax, zmax] = box;
-  const focus = model.focus
+  const center = model.focus
     ? new THREE.Vector3(model.focus[0], model.focus[2], model.focus[1])
     : new THREE.Vector3((xmin + xmax) / 2, (zmin + zmax) / 2, (ymin + ymax) / 2);
-  const center = focus;
   const size = new THREE.Vector3(xmax - xmin, zmax - zmin, ymax - ymin);
-  const radius = Math.max(size.x, size.y, size.z, 1000) * 0.85;
+  const radius = Math.max(size.x, size.y, size.z, 5000) * 1.05;
+  // iso: elevated three-quarter view so 0–50 km + ground grid fill the frame
+  const look = center.clone();
+  if (mode === "iso") look.y = zmin + size.y * 0.42;
   const positions = {
-    iso: new THREE.Vector3(center.x + radius, center.y + radius * 0.28, center.z + radius),
-    top: new THREE.Vector3(center.x, center.y + radius * 2.3, center.z + radius * 0.04),
-    xz: new THREE.Vector3(center.x, center.y + radius * 0.08, center.z + radius * 2.15),
-    yz: new THREE.Vector3(center.x + radius * 2.15, center.y + radius * 0.08, center.z),
+    iso: new THREE.Vector3(look.x + radius * 0.9, look.y + radius * 0.34, look.z + radius * 0.9),
+    top: new THREE.Vector3(center.x, center.y + radius * 2.1, center.z + radius * 0.05),
+    xz: new THREE.Vector3(center.x, center.y + radius * 0.05, center.z + radius * 1.85),
+    yz: new THREE.Vector3(center.x + radius * 1.85, center.y + radius * 0.05, center.z),
   };
   camera.position.copy(positions[mode] || positions.iso);
-  controls.target.copy(center);
+  controls.target.copy(mode === "iso" ? look : center);
   const full = model.bounds;
   const fullRadius = Math.max(full[3] - full[0], full[5] - full[2], full[4] - full[1], radius);
-  camera.near = Math.max(radius / 4000, 0.5);
-  camera.far = fullRadius * 40;
-  controls.maxDistance = fullRadius * 8;
+  camera.near = Math.max(radius / 5000, 1);
+  camera.far = Math.max(fullRadius, radius) * 40;
+  controls.maxDistance = Math.max(fullRadius, radius) * 10;
   camera.updateProjectionMatrix();
   controls.update();
   for (const button of document.querySelectorAll("[data-view]")) {
@@ -603,10 +849,15 @@ function frame(mode) {
   }
 }
 
+function currentDataset() {
+  return state.datasets.find((item) => item.id === state.datasetId) || null;
+}
+
 function describe(model) {
   const source = document.getElementById("source");
-  const path = model.meta.source || "trace";
+  const path = model.meta.source || "sample";
   source.replaceChildren();
+  source.append("データ: ");
   path.split("/").forEach((part, index, all) => {
     source.append(part);
     if (index < all.length - 1) {
@@ -614,37 +865,63 @@ function describe(model) {
       source.append(document.createElement("wbr"));
     }
   });
+
+  const dataset = currentDataset();
   const first = model.meta.first;
-  const names = { 1: "γ", 2: "e±", 3: "μ", 4: "π", 5: "K", 6: "核子", 9: "原子核" };
+  const names = {
+    1: "ガンマ線",
+    2: "電子または陽電子",
+    3: "ミューオン",
+    4: "パイオン",
+    5: "ケイオン",
+    6: "核子",
+    9: "原子核",
+  };
+  document.getElementById("event").textContent =
+    dataset?.summary ||
+    "サンプル事象: 飛来した高エネルギーの宇宙線が、大気中で多くの粒子に分かれました。";
   if (!first) {
-    document.getElementById("first").textContent = model.meta.notes || "";
+    document.getElementById("first").textContent = dataset?.title || "";
     return;
   }
-  const who = names[first.pid] || `id ${first.pid}`;
+  const who = names[first.pid] || "粒子";
   document.getElementById("first").textContent =
-    `先頭の粒子: ${who}、電荷 ${first.charge}、${fmtGeV(first.ke)}、高さ ${fmtKm(first.z)}。 ${model.meta.notes || ""}`;
+    `${dataset ? dataset.title + " · " : ""}記録の先頭は ${who}（電荷 ${first.charge}）、エネルギー ${fmtGeV(first.ke)}、高さおよそ ${fmtKm(first.z)}。`;
+  document.getElementById("about-tech").textContent =
+    "表示はシミュレーションが記録した粒子の軌跡です。.cxs には運動エネルギー 10 MeV 以上を収録しています。到来した宇宙線の一覧は catalog.json で増やせます。";
 }
 
 function useModel(model) {
   state.model = model;
+  for (const spec of model.species) {
+    if (state.shown[spec.key] === undefined) state.shown[spec.key] = true;
+  }
   const bake = model.meta.bake || {};
   const display = model.meta.display || {};
   state.floors = {
-    em: Number(bake.eth_em ?? 0.05),
-    mu: Number(bake.eth_mu ?? 0.3),
-    h: Number(bake.eth_h ?? 0.1),
+    em: Number(bake.eth_em ?? 0.01),
+    mu: Number(bake.eth_mu ?? 0.01),
+    h: Number(bake.eth_h ?? 0.01),
+    nu: Number(bake.eth_nu ?? bake.eth_em ?? 0.01),
   };
   state.cuts = {
     em: Number(display.eth_em ?? state.floors.em),
     mu: Number(display.eth_mu ?? state.floors.mu),
     h: Number(display.eth_h ?? state.floors.h),
+    nu: Number(display.eth_nu ?? Math.max(state.floors.nu, DEFAULT_CUTS.nu)),
   };
+  setSpeciesVisibility((spec) => !DEFAULT_HIDDEN.has(spec.key));
   syncSliders();
   describe(model);
   model.frame = frameBox(model);
   setDecor(model.frame);
   rebuildTracks();
-  frame(state.view || "iso");
+  if (!state.guideDone) {
+    state.guideIndex = 0;
+    goGuide(0);
+  } else {
+    frame(state.view || "iso");
+  }
   hideOverlay();
 }
 
@@ -655,7 +932,7 @@ function scheduleRebuild() {
   rebuildTimer = window.setTimeout(rebuildTracks, 60);
 }
 
-for (const id of ["cut-em", "cut-mu", "cut-h"]) {
+for (const id of ["cut-em", "cut-mu", "cut-h", "cut-nu"]) {
   document.getElementById(id).addEventListener("input", scheduleRebuild);
 }
 
@@ -664,15 +941,69 @@ document.getElementById("cut-showtrace").addEventListener("click", () => {
     em: Math.max(state.floors.em, 0.01),
     mu: Math.max(state.floors.mu, 2),
     h: Math.max(state.floors.h, 0.3),
+    nu: Math.max(state.floors.nu, 1.0),
   };
   syncSliders();
   rebuildTracks();
 });
 
 document.getElementById("cut-all").addEventListener("click", () => {
-  state.cuts = { ...state.floors };
-  syncSliders();
-  rebuildTracks();
+  applyDefaultViewSettings();
+});
+
+document.getElementById("species-all").addEventListener("click", () => {
+  setSpeciesVisibility(() => true);
+});
+
+document.getElementById("species-mu-only").addEventListener("click", () => {
+  setSpeciesVisibility((spec) => spec.key === "mu");
+});
+
+document.getElementById("species-g-only").addEventListener("click", () => {
+  setSpeciesVisibility((spec) => spec.key === "g");
+});
+
+document.getElementById("species-n-only").addEventListener("click", () => {
+  setSpeciesVisibility((spec) => spec.key === "n");
+});
+
+document.getElementById("species-nu-only").addEventListener("click", () => {
+  setSpeciesVisibility((spec) => spec.key === "nu");
+});
+
+document.getElementById("btn-reset").addEventListener("click", () => {
+  setPanMode(false);
+  applyDefaultViewSettings();
+  frame("iso");
+});
+
+document.getElementById("btn-pan").addEventListener("click", () => {
+  setPanMode(!state.panMode);
+});
+
+document.getElementById("btn-zoom-in").addEventListener("click", () => zoomBy(0.8));
+document.getElementById("btn-zoom-out").addEventListener("click", () => zoomBy(1.25));
+
+document.getElementById("guide-next").addEventListener("click", () => {
+  if (state.guideIndex >= GUIDE_STEPS.length - 1) {
+    finishGuide();
+    return;
+  }
+  goGuide(state.guideIndex + 1);
+});
+
+document.getElementById("guide-back").addEventListener("click", () => {
+  goGuide(state.guideIndex - 1);
+});
+
+document.getElementById("guide-skip").addEventListener("click", finishGuide);
+
+document.getElementById("panel-toggle").addEventListener("click", () => {
+  const collapsed = document.body.classList.toggle("panel-collapsed");
+  const button = document.getElementById("panel-toggle");
+  button.setAttribute("aria-expanded", collapsed ? "false" : "true");
+  button.textContent = collapsed ? "メニューを開く" : "メニュー";
+  resize();
 });
 
 for (const button of document.querySelectorAll("[data-view]")) {
@@ -684,7 +1015,12 @@ window.addEventListener("keydown", (event) => {
   const views = { Digit0: "iso", Digit1: "top", Digit2: "xz", Digit3: "yz" };
   const mode = views[event.code];
   if (mode) frame(mode);
+  if (event.code === "KeyR") document.getElementById("btn-reset").click();
+  if (event.code === "Equal" || event.code === "NumpadAdd") zoomBy(0.8);
+  if (event.code === "Minus" || event.code === "NumpadSubtract") zoomBy(1.25);
 });
+
+setPanMode(false);
 
 function bakeCutsFromForm() {
   return {
@@ -744,32 +1080,74 @@ function animate() {
 }
 animate();
 
-async function loadSample() {
-  setOverlay("FirstKiss の trace を読み込んでいます", 0.05);
+function fillDatasetSelect() {
+  const select = document.getElementById("dataset-select");
+  select.replaceChildren();
+  for (const item of state.datasets) {
+    const option = document.createElement("option");
+    option.value = item.id;
+    option.textContent = item.title;
+    select.appendChild(option);
+  }
+  if (state.datasetId) select.value = state.datasetId;
+}
+
+async function fetchBinary(url, label) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`${label}が見つかりません。`);
+  const length = Number(response.headers.get("content-length")) || 0;
+  const reader = response.body.getReader();
+  const chunks = [];
+  let got = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    got += value.byteLength;
+    setOverlay(label, length ? got / length : 0);
+  }
+  const buffer = new Uint8Array(got);
+  let offset = 0;
+  for (const chunk of chunks) {
+    buffer.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return buffer.buffer;
+}
+
+async function loadDataset(id, options = {}) {
+  const dataset = state.datasets.find((item) => item.id === id);
+  if (!dataset) throw new Error("到来した宇宙線のデータが見つかりません。");
+  state.datasetId = dataset.id;
+  fillDatasetSelect();
+  setOverlay(`${dataset.title} を読み込んでいます`, 0.05);
+  const buffer = await fetchBinary(`./data/${dataset.file}`, `${dataset.title} を読み込んでいます`);
+  if (!options.keepGuide) {
+    state.guideDone = false;
+    state.guideIndex = 0;
+  }
+  useModel(parseCxs(buffer));
+}
+
+async function boot() {
   try {
-    const response = await fetch("./data/firstkiss.cxs");
-    if (!response.ok) throw new Error("web/data/firstkiss.cxs がありません。変換コマンドを実行してください。");
-    const length = Number(response.headers.get("content-length")) || 0;
-    const reader = response.body.getReader();
-    const chunks = [];
-    let got = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      chunks.push(value);
-      got += value.byteLength;
-      setOverlay("FirstKiss の trace を読み込んでいます", length ? got / length : 0);
-    }
-    const buffer = new Uint8Array(got);
-    let offset = 0;
-    for (const chunk of chunks) {
-      buffer.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    useModel(parseCxs(buffer.buffer));
+    const response = await fetch("./data/catalog.json");
+    if (!response.ok) throw new Error("catalog.json がありません。");
+    const catalog = await response.json();
+    state.datasets = Array.isArray(catalog.datasets) ? catalog.datasets : [];
+    if (!state.datasets.length) throw new Error("到来した宇宙線が登録されていません。");
+    fillDatasetSelect();
+    document.getElementById("dataset-select").addEventListener("change", async (event) => {
+      try {
+        await loadDataset(event.target.value, { keepGuide: state.guideDone });
+      } catch (error) {
+        setOverlay(error.message || String(error), 0);
+      }
+    });
+    await loadDataset(state.datasets[0].id);
   } catch (error) {
-    setOverlay(`${error.message} テキスト trace をドロップしても表示できます。`, 0);
+    setOverlay(`${error.message} 「発展」から別のデータを開くこともできます。`, 0);
   }
 }
 
-loadSample();
+boot();

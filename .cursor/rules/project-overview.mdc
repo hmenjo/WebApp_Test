@@ -5,7 +5,7 @@ alwaysApply: true
 
 # プロジェクト概要
 
-CosmosX 空気シャワーの **trace** をブラウザで見る 3D ビューア（FirstKiss サンプル付き）。`web/` 配下の静的サイトと、`scripts/trace_to_cxs.py` の変換器だけ。React / Vite などのビルドは使わない。
+教材 **空気シャワービューアー**。空気シャワーの trace をブラウザで見る 3D ビューア。`web/` と `scripts/trace_to_cxs.py` のみ。講義約15分＋操作約10分、PC/タブレット、素粒子の種類まで。高校生程度を想定しつつ幅広い読者向け。データは `web/data/catalog.json` で増やす。表向きに CosmosX / FirstKiss を前面に出さない。
 
 ## 構成
 
@@ -28,4 +28,4 @@ python3 scripts/trace_to_cxs.py --self-test
 cd web && python3 -m http.server 8765
 ```
 
-守ること: マウスで回る、showtrace 系に近い粒子色、γ と電荷 0 の核子は描かない、運動エネルギーはトラック先頭で判定。
+守ること: マウスで回る、粒子色の対応（γ・中性子・ν 含む）、.cxs 既定は 10 MeV 以上、運動エネルギーはトラック先頭で判定。
