@@ -265,9 +265,30 @@ const STRINGS = {
 
 let lang = "ja";
 
+function langFromQuery() {
+  try {
+    const value = new URLSearchParams(window.location.search).get("lang");
+    if (value === "ja" || value === "en") return value;
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 try {
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if (saved === "ja" || saved === "en") lang = saved;
+  // URL ?lang=en|ja wins so external sites can deep-link a language.
+  const fromQuery = langFromQuery();
+  if (fromQuery) {
+    lang = fromQuery;
+    try {
+      localStorage.setItem(STORAGE_KEY, lang);
+    } catch {
+      // ignore
+    }
+  } else {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === "ja" || saved === "en") lang = saved;
+  }
 } catch {
   // ignore storage errors
 }

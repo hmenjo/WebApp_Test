@@ -13,6 +13,8 @@ python3 -m http.server 8765
 
 開く: <http://127.0.0.1:8765/>
 
+英語版を直リンクする場合は `?lang=en` を付けます（例: `https://example.com/web/?lang=en`）。日本語は `?lang=ja`、または省略（既定）。
+
 静的ファイルのみです。ビルド手順はありません。
 
 ## 構成

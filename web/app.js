@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { OrbitControls } from "orbit-controls";
-import { applyStaticI18n, getLang, localizedField, setLang, t } from "./i18n.js?v=20261209g";
+import { applyStaticI18n, getLang, localizedField, setLang, t } from "./i18n.js?v=20261209h";
 
 /** Bump together with ?v= in index.html when shipping UI/JS changes (Safari cache). */
-const ASSET_V = "20261209g";
+const ASSET_V = "20261209h";
 
 const DEFAULT_VIEW = {
   mode: "iso",
@@ -1287,6 +1287,13 @@ for (const button of document.querySelectorAll(".lang [data-lang]")) {
   button.addEventListener("click", () => {
     if (button.dataset.lang === getLang()) return;
     setLang(button.dataset.lang);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("lang", getLang());
+      history.replaceState(null, "", url);
+    } catch {
+      // ignore
+    }
     refreshLanguage();
   });
 }
