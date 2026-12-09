@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>空気シャワービューアー</title>
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=20261209f" />
 </head>
 <body>
   <button type="button" class="panel-toggle" id="panel-toggle" aria-expanded="true" aria-controls="panel">
@@ -18,11 +18,11 @@
     </header>
 
     <section class="dataset">
-      <h2>到来した宇宙線</h2>
+      <h2>到来した宇宙線を選択</h2>
       <p class="hint">表示するシミュレーションを選べます。今後サンプルを増やしていきます。</p>
       <label class="select">
-        <span class="sr-only">到来した宇宙線</span>
-        <select id="dataset-select" aria-label="到来した宇宙線"></select>
+        <span class="sr-only">到来した宇宙線を選択</span>
+        <select id="dataset-select" aria-label="到来した宇宙線を選択"></select>
       </label>
     </section>
 
@@ -32,7 +32,7 @@
     <section class="guide" id="guide" aria-label="10分ガイド">
       <div class="guide-top">
         <h2>10分ガイド</h2>
-        <span class="guide-step" id="guide-step">1 / 3</span>
+        <span class="guide-step" id="guide-step">1 / 4</span>
       </div>
       <p class="guide-text" id="guide-text"></p>
       <div class="row">
@@ -68,18 +68,19 @@
       <h2>粒子の種類</h2>
       <p class="hint">色ごとに種類が違います。ガンマ線・中性子・ニュートリノも表示できます。チェックを外すとその種類だけ消えます。</p>
       <div class="species" id="species"></div>
+      <div class="species-tip" id="species-tip" hidden role="status" aria-live="polite"></div>
       <div class="row">
         <button type="button" id="species-all">すべて表示</button>
         <button type="button" id="species-mu-only">ミューオンだけ</button>
+        <button type="button" id="species-e-only">電子・陽電子だけ</button>
         <button type="button" id="species-g-only">ガンマ線だけ</button>
-        <button type="button" id="species-n-only">中性子だけ</button>
         <button type="button" id="species-nu-only">ニュートリノだけ</button>
       </div>
     </section>
 
     <section>
       <h2>エネルギーの目安</h2>
-      <p class="hint">右に動かすと、よりエネルギーの大きい飛跡だけ残ります。.cxs には 10 MeV 以上が収録されています。</p>
+      <p class="hint">右に動かすと、よりエネルギーの大きい飛跡だけ残ります。</p>
       <label class="slider">
         <span>電子・陽電子・ガンマ線 <b id="read-em">—</b></span>
         <input id="cut-em" type="range" min="0" max="1000" value="0" />
@@ -89,7 +90,7 @@
         <input id="cut-mu" type="range" min="0" max="1000" value="0" />
       </label>
       <label class="slider">
-        <span>パイオン／核子・中性子 <b id="read-h">—</b></span>
+        <span>パイオン／陽子・中性子 <b id="read-h">—</b></span>
         <input id="cut-h" type="range" min="0" max="1000" value="0" />
       </label>
       <label class="slider">
@@ -110,7 +111,7 @@
     <details class="advanced">
       <summary>発展・この教材について</summary>
       <p class="hint">研究向けの詳細や、手元のファイル読み込みはここにあります。</p>
-      <p class="hint" id="about-tech">表示データは空気シャワーシミュレーションの軌跡を再構成したものです。</p>
+      <p class="hint" id="about-tech">空気シャワーシミュレーションコード <a href="https://www.icrr.u-tokyo.ac.jp/cosmos/" target="_blank" rel="noopener noreferrer">CosmosX</a> を用いて計算したシミュレーション結果を表示しています。自分でCosmosXを用いて計算したシミュレーション結果もこのビューアーで表示することができます。</p>
       <div class="row">
         <button type="button" id="cut-showtrace">研究用のしきい値</button>
       </div>
@@ -146,10 +147,11 @@
   <script type="importmap">
   {
     "imports": {
-      "three": "./vendor/three.module.js"
+      "three": "./vendor/three.module.js?v=20261209f",
+      "orbit-controls": "./vendor/OrbitControls.js?v=20261209f"
     }
   }
   </script>
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=20261209f"></script>
 </body>
 </html>

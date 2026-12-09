@@ -85,7 +85,14 @@ python3 scripts/trace_to_cxs.py path/to/trace -o web/data/名前.cxs
   "id": "fe-10tev",
   "file": "Fe_10TeV_1.0_1_New.cxs",
   "title": "鉄原子核 · 10 TeV",
-  "summary": "画面に出す短い説明"
+  "summary": "画面に出す短い説明",
+  "view": {
+    "mode": "iso",
+    "lookHeight": 0.42,
+    "distance": 0.9,
+    "elevation": 0.34,
+    "azimuthDeg": 45
+  }
 }
 ```
 
@@ -94,9 +101,17 @@ python3 scripts/trace_to_cxs.py path/to/trace -o web/data/名前.cxs
 | `id` | 内部用の英数字 ID（重複しないこと） |
 | `file` | `web/data/` 内のファイル名 |
 | `title` | 選択メニューに出る名前 |
-| `summary` | 選択時に表示する説明文 |
+| `summary` | 選択時に表示する説明文（パネル上部） |
+| `view` | 読み込み直後の斜め視点の微調整（省略可） |
+| `view.mode` | 初期視点: `iso` / `xz` / `yz` / `top` |
+| `view.lookHeight` | 注視点の高さ（地面=0〜天井=1、既定 0.42） |
+| `view.distance` | カメラの水平距離の倍率（大きいほど遠い、既定 0.9） |
+| `view.elevation` | 注視点からの見上げ／見下ろし量（既定 0.34） |
+| `view.azimuthDeg` | 回り込み角度（度。既定 45 で斜め） |
 
-4. ブラウザを再読み込みする。`app.js` の変更は不要です。
+パネルの「記録の先頭は …」行は `catalog.json` ではなく、`.cxs` 内の先頭トラック（粒子 ID・電荷・運動エネルギー・高さ）と `title` を `web/app.js` の `describe()` が合成します。
+
+4. JS/CSS を変えたあとは `index.html` と `web/app.js` のキャッシュバスタ `?v=…` / `ASSET_V` を同じ値に上げてから再読み込みする。`catalog.json` だけの変更でも `ASSET_V` を上げると Safari に残りにくいです。
 
 粒子の種類定義（γ・ニュートリノなど）を変えたあとは、既存の `.cxs` を **テキスト trace から作り直す**必要があります。ビューア側だけ更新しても、古い `.cxs` にはその粒子が入っていません。
 

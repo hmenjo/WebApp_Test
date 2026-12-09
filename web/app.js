@@ -1,13 +1,24 @@
 import * as THREE from "three";
-import { OrbitControls } from "./vendor/OrbitControls.js";
+import { OrbitControls } from "orbit-controls";
+
+/** Bump together with ?v= in index.html when shipping UI/JS changes (Safari cache). */
+const ASSET_V = "20261209f";
+
+const DEFAULT_VIEW = {
+  mode: "iso",
+  lookHeight: 0.42,
+  distance: 0.9,
+  elevation: 0.34,
+  azimuthDeg: 45,
+};
 
 const SPECIES = [
   { key: "g", label: "ガンマ線", blurb: "光の仲間。電場・磁場のない電磁波の粒子", color: "#4deeea", group: "em" },
   { key: "e+", label: "陽電子", blurb: "電子の反粒子。対消滅なども起こす", color: "#ff3b3b", group: "em" },
-  { key: "e-", label: "電子", blurb: "軽い電荷を持つ粒子。シャワーの大部分", color: "#ffe14a", group: "em" },
+  { key: "e-", label: "電子", blurb: "軽い電荷を持つ粒子。負の電荷を持つ", color: "#ffe14a", group: "em" },
   { key: "mu", label: "ミューオン", blurb: "物質をよく通り抜ける重い電子の仲間", color: "#4da3ff", group: "mu" },
   { key: "piK", label: "パイオン／ケイオン", blurb: "衝突で生まれやすい中間子", color: "#3dde7a", group: "h" },
-  { key: "N", label: "核子（荷電）", blurb: "陽子など、電荷を持つ核子", color: "#ff4dff", group: "h" },
+  { key: "N", label: "陽子", blurb: "水素原子核。正電荷を持つ核子", color: "#ff4dff", group: "h" },
   { key: "n", label: "中性子", blurb: "電荷のない核子。物質中でよく散乱する", color: "#9eb0c4", group: "h" },
   { key: "A", label: "原子核", blurb: "もとになる重い粒子（入射など）", color: "#f4f4f4", group: "a" },
   { key: "nu", label: "ニュートリノ", blurb: "ほとんど何とも反応しない、とても軽い粒子", color: "#d4c4ff", group: "nu" },
@@ -25,8 +36,8 @@ const GUIDE_STEPS = [
   },
   {
     title: "粒子の色",
-    text: "色は粒子の種類です。ガンマ線とニュートリノは最初オフです。一度「ミューオンだけ」を押し、青い線が残るか見てください。",
-    chip: "「ガンマ線だけ」「中性子だけ」「ニュートリノだけ」も試してみよう",
+    text: "色は粒子の種類です。ガンマ線とニュートリノは最初オフです。「ミューオンだけ」「電子・陽電子だけ」「ガンマ線だけ」「ニュートリノだけ」を押して、色と性質の対応を見てみましょう。",
+    chip: "プリセットを押すと、その粒子のポイントが表示されます",
     enter() {
       frame("xz");
     },
@@ -37,6 +48,16 @@ const GUIDE_STEPS = [
     chip: "スライダーを動かすと、残る線の本数が変わるよ",
     enter() {
       frame("iso");
+    },
+  },
+  {
+    title: "いろいろな宇宙線",
+    text: "上の「到来した宇宙線を選択」から別の宇宙線を選んでみましょう。陽子と鉄原子核など、粒子の種類やエネルギーが違うと、シャワーの広がり方も変わります。",
+    chip: "到来した宇宙線を切り替えて、シャワーの違いを比べてみよう",
+    enter() {
+      setSpeciesVisibility((spec) => !DEFAULT_HIDDEN.has(spec.key));
+      frame(datasetView().mode || "iso");
+      document.querySelector(".dataset")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     },
   },
 ];
@@ -132,6 +153,39 @@ function setSpeciesVisibility(predicate) {
   }
 }
 
+const SPECIES_PRESET_TIPS = {
+  mu: "ミューオンは物質をよく通り抜けるため、地上まで届きやすい",
+  g: "ガンマ線は電磁波の粒子であり、空気シャワー中で最も粒子数が多い",
+  e: "電子と陽電子はそれぞれ正と負の電荷を持っているため、地磁気によって曲げられる",
+  nu: "生成されたニュートリノはほとんどが反応せず、地球の反対側まで貫通していく",
+};
+
+function hideSpeciesTip() {
+  const tip = document.getElementById("species-tip");
+  tip.hidden = true;
+  tip.textContent = "";
+}
+
+function showGuidePresetTip(tip) {
+  const pop = document.getElementById("species-tip");
+  if (state.guideDone || !tip) {
+    hideSpeciesTip();
+    return;
+  }
+  pop.hidden = false;
+  pop.textContent = tip;
+  // re-trigger enter animation when tip text changes
+  pop.style.animation = "none";
+  void pop.offsetWidth;
+  pop.style.animation = "";
+  pop.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function applySpeciesPreset(predicate, tip) {
+  setSpeciesVisibility(predicate);
+  showGuidePresetTip(tip);
+}
+
 function setPanMode(on) {
   state.panMode = on;
   const button = document.getElementById("btn-pan");
@@ -161,6 +215,7 @@ function renderGuide() {
   if (state.guideDone) {
     box.hidden = true;
     chip.hidden = true;
+    hideSpeciesTip();
     return;
   }
   const step = GUIDE_STEPS[state.guideIndex];
@@ -168,6 +223,7 @@ function renderGuide() {
   document.getElementById("guide-text").textContent = step.text;
   chip.hidden = false;
   chip.textContent = step.chip;
+  if (step.title !== "粒子の色") hideSpeciesTip();
   document.getElementById("guide-back").disabled = state.guideIndex === 0;
   document.getElementById("guide-next").textContent =
     state.guideIndex === GUIDE_STEPS.length - 1 ? "完了" : "次へ";
@@ -815,10 +871,24 @@ function frameBox(model) {
   return box;
 }
 
+function datasetView() {
+  const raw = currentDataset()?.view;
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_VIEW };
+  return {
+    mode: raw.mode || DEFAULT_VIEW.mode,
+    lookHeight: Number(raw.lookHeight ?? DEFAULT_VIEW.lookHeight),
+    distance: Number(raw.distance ?? DEFAULT_VIEW.distance),
+    elevation: Number(raw.elevation ?? DEFAULT_VIEW.elevation),
+    azimuthDeg: Number(raw.azimuthDeg ?? DEFAULT_VIEW.azimuthDeg),
+  };
+}
+
 function frame(mode) {
   const model = state.model;
   if (!model) return;
-  state.view = mode;
+  const view = datasetView();
+  const resolved = mode || view.mode || "iso";
+  state.view = resolved;
   const box = model.frame || model.bounds;
   const [xmin, ymin, zmin, xmax, ymax, zmax] = box;
   const center = model.focus
@@ -826,17 +896,23 @@ function frame(mode) {
     : new THREE.Vector3((xmin + xmax) / 2, (zmin + zmax) / 2, (ymin + ymax) / 2);
   const size = new THREE.Vector3(xmax - xmin, zmax - zmin, ymax - ymin);
   const radius = Math.max(size.x, size.y, size.z, 5000) * 1.05;
-  // iso: elevated three-quarter view so 0–50 km + ground grid fill the frame
+  // iso: elevated three-quarter view; catalog `view` tweaks framing per dataset
   const look = center.clone();
-  if (mode === "iso") look.y = zmin + size.y * 0.42;
+  if (resolved === "iso") look.y = zmin + size.y * view.lookHeight;
+  const horiz = radius * view.distance * Math.SQRT2;
+  const az = (view.azimuthDeg * Math.PI) / 180;
   const positions = {
-    iso: new THREE.Vector3(look.x + radius * 0.9, look.y + radius * 0.34, look.z + radius * 0.9),
+    iso: new THREE.Vector3(
+      look.x + horiz * Math.sin(az),
+      look.y + radius * view.elevation,
+      look.z + horiz * Math.cos(az),
+    ),
     top: new THREE.Vector3(center.x, center.y + radius * 2.1, center.z + radius * 0.05),
     xz: new THREE.Vector3(center.x, center.y + radius * 0.05, center.z + radius * 1.85),
     yz: new THREE.Vector3(center.x + radius * 1.85, center.y + radius * 0.05, center.z),
   };
-  camera.position.copy(positions[mode] || positions.iso);
-  controls.target.copy(mode === "iso" ? look : center);
+  camera.position.copy(positions[resolved] || positions.iso);
+  controls.target.copy(resolved === "iso" ? look : center);
   const full = model.bounds;
   const fullRadius = Math.max(full[3] - full[0], full[5] - full[2], full[4] - full[1], radius);
   camera.near = Math.max(radius / 5000, 1);
@@ -845,7 +921,7 @@ function frame(mode) {
   camera.updateProjectionMatrix();
   controls.update();
   for (const button of document.querySelectorAll("[data-view]")) {
-    button.classList.toggle("is-on", button.dataset.view === mode);
+    button.classList.toggle("is-on", button.dataset.view === resolved);
   }
 }
 
@@ -868,30 +944,47 @@ function describe(model) {
 
   const dataset = currentDataset();
   const first = model.meta.first;
+  document.getElementById("event").textContent =
+    dataset?.summary ||
+    "サンプル事象: 飛来した高エネルギーの宇宙線が、大気中で多くの粒子に分かれました。";
+  const about = document.getElementById("about-tech");
+  about.replaceChildren(
+    "空気シャワーシミュレーションコード ",
+    Object.assign(document.createElement("a"), {
+      href: "https://www.icrr.u-tokyo.ac.jp/cosmos/",
+      target: "_blank",
+      rel: "noopener noreferrer",
+      textContent: "CosmosX",
+    }),
+    " を用いて計算したシミュレーション結果を表示しています。自分でCosmosXを用いて計算したシミュレーション結果もこのビューアーで表示することができます。",
+  );
+  if (!first) {
+    document.getElementById("first").textContent = dataset?.title || "";
+    return;
+  }
+  document.getElementById("first").textContent =
+    `${dataset ? dataset.title + " · " : ""}記録の先頭は ${firstParticleName(first)}（電荷 ${first.charge}）、エネルギー ${fmtGeV(first.ke)}、高さおよそ ${fmtKm(first.z)}。`;
+}
+
+function firstParticleName(first) {
+  // Cosmos id 6 = nucleon: q>0 mostly proton, q<0 antiproton, q=0 neutron
+  if (first.pid === 6) {
+    if (first.charge > 0) return "陽子";
+    if (first.charge < 0) return "反陽子";
+    return "中性子";
+  }
   const names = {
     1: "ガンマ線",
     2: "電子または陽電子",
     3: "ミューオン",
     4: "パイオン",
     5: "ケイオン",
-    6: "核子",
     9: "原子核",
   };
-  document.getElementById("event").textContent =
-    dataset?.summary ||
-    "サンプル事象: 飛来した高エネルギーの宇宙線が、大気中で多くの粒子に分かれました。";
-  if (!first) {
-    document.getElementById("first").textContent = dataset?.title || "";
-    return;
-  }
-  const who = names[first.pid] || "粒子";
-  document.getElementById("first").textContent =
-    `${dataset ? dataset.title + " · " : ""}記録の先頭は ${who}（電荷 ${first.charge}）、エネルギー ${fmtGeV(first.ke)}、高さおよそ ${fmtKm(first.z)}。`;
-  document.getElementById("about-tech").textContent =
-    "表示はシミュレーションが記録した粒子の軌跡です。.cxs には運動エネルギー 10 MeV 以上を収録しています。到来した宇宙線の一覧は catalog.json で増やせます。";
+  return names[first.pid] || "粒子";
 }
 
-function useModel(model) {
+function useModel(model, options = {}) {
   state.model = model;
   for (const spec of model.species) {
     if (state.shown[spec.key] === undefined) state.shown[spec.key] = true;
@@ -917,10 +1010,11 @@ function useModel(model) {
   setDecor(model.frame);
   rebuildTracks();
   if (!state.guideDone) {
-    state.guideIndex = 0;
-    goGuide(0);
+    const step = options.preserveGuideStep ? state.guideIndex : 0;
+    state.guideIndex = step;
+    goGuide(step);
   } else {
-    frame(state.view || "iso");
+    frame(datasetView().mode || "iso");
   }
   hideOverlay();
 }
@@ -952,23 +1046,26 @@ document.getElementById("cut-all").addEventListener("click", () => {
 });
 
 document.getElementById("species-all").addEventListener("click", () => {
-  setSpeciesVisibility(() => true);
+  applySpeciesPreset(() => true, null);
 });
 
 document.getElementById("species-mu-only").addEventListener("click", () => {
-  setSpeciesVisibility((spec) => spec.key === "mu");
+  applySpeciesPreset((spec) => spec.key === "mu", SPECIES_PRESET_TIPS.mu);
+});
+
+document.getElementById("species-e-only").addEventListener("click", () => {
+  applySpeciesPreset(
+    (spec) => spec.key === "e+" || spec.key === "e-",
+    SPECIES_PRESET_TIPS.e,
+  );
 });
 
 document.getElementById("species-g-only").addEventListener("click", () => {
-  setSpeciesVisibility((spec) => spec.key === "g");
-});
-
-document.getElementById("species-n-only").addEventListener("click", () => {
-  setSpeciesVisibility((spec) => spec.key === "n");
+  applySpeciesPreset((spec) => spec.key === "g", SPECIES_PRESET_TIPS.g);
 });
 
 document.getElementById("species-nu-only").addEventListener("click", () => {
-  setSpeciesVisibility((spec) => spec.key === "nu");
+  applySpeciesPreset((spec) => spec.key === "nu", SPECIES_PRESET_TIPS.nu);
 });
 
 document.getElementById("btn-reset").addEventListener("click", () => {
@@ -1126,12 +1223,12 @@ async function loadDataset(id, options = {}) {
     state.guideDone = false;
     state.guideIndex = 0;
   }
-  useModel(parseCxs(buffer));
+  useModel(parseCxs(buffer), { preserveGuideStep: Boolean(options.keepGuide) });
 }
 
 async function boot() {
   try {
-    const response = await fetch("./data/catalog.json");
+    const response = await fetch(`./data/catalog.json?v=${ASSET_V}`);
     if (!response.ok) throw new Error("catalog.json がありません。");
     const catalog = await response.json();
     state.datasets = Array.isArray(catalog.datasets) ? catalog.datasets : [];
@@ -1139,7 +1236,8 @@ async function boot() {
     fillDatasetSelect();
     document.getElementById("dataset-select").addEventListener("change", async (event) => {
       try {
-        await loadDataset(event.target.value, { keepGuide: state.guideDone });
+        // Keep the 10-minute guide step so step 4 can switch cosmic rays mid-tour.
+        await loadDataset(event.target.value, { keepGuide: true });
       } catch (error) {
         setOverlay(error.message || String(error), 0);
       }
