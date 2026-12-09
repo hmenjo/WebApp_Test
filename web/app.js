@@ -1,42 +1,64 @@
 import * as THREE from "three";
-import { OrbitControls } from "./vendor/OrbitControls.js";
+import { OrbitControls } from "orbit-controls";
+import { applyStaticI18n, getLang, localizedField, setLang, t } from "./i18n.js?v=20261209g";
+
+/** Bump together with ?v= in index.html when shipping UI/JS changes (Safari cache). */
+const ASSET_V = "20261209g";
+
+const DEFAULT_VIEW = {
+  mode: "iso",
+  lookHeight: 0.42,
+  distance: 0.9,
+  elevation: 0.34,
+  azimuthDeg: 45,
+};
 
 const SPECIES = [
-  { key: "g", label: "ガンマ線", blurb: "光の仲間。電場・磁場のない電磁波の粒子", color: "#4deeea", group: "em" },
-  { key: "e+", label: "陽電子", blurb: "電子の反粒子。対消滅なども起こす", color: "#ff3b3b", group: "em" },
-  { key: "e-", label: "電子", blurb: "軽い電荷を持つ粒子。シャワーの大部分", color: "#ffe14a", group: "em" },
-  { key: "mu", label: "ミューオン", blurb: "物質をよく通り抜ける重い電子の仲間", color: "#4da3ff", group: "mu" },
-  { key: "piK", label: "パイオン／ケイオン", blurb: "衝突で生まれやすい中間子", color: "#3dde7a", group: "h" },
-  { key: "N", label: "核子（荷電）", blurb: "陽子など、電荷を持つ核子", color: "#ff4dff", group: "h" },
-  { key: "n", label: "中性子", blurb: "電荷のない核子。物質中でよく散乱する", color: "#9eb0c4", group: "h" },
-  { key: "A", label: "原子核", blurb: "もとになる重い粒子（入射など）", color: "#f4f4f4", group: "a" },
-  { key: "nu", label: "ニュートリノ", blurb: "ほとんど何とも反応しない、とても軽い粒子", color: "#d4c4ff", group: "nu" },
+  { key: "g", color: "#4deeea", group: "em" },
+  { key: "e+", color: "#ff3b3b", group: "em" },
+  { key: "e-", color: "#ffe14a", group: "em" },
+  { key: "mu", color: "#4da3ff", group: "mu" },
+  { key: "piK", color: "#3dde7a", group: "h" },
+  { key: "N", color: "#ff4dff", group: "h" },
+  { key: "n", color: "#9eb0c4", group: "h" },
+  { key: "A", color: "#f4f4f4", group: "a" },
+  { key: "nu", color: "#d4c4ff", group: "nu" },
 ];
+
+function speciesLabel(key) {
+  return t(`species.${key}.label`);
+}
+
+function speciesBlurb(key) {
+  return t(`species.${key}.blurb`);
+}
 
 const GUIDE_STEPS = [
   {
-    title: "形を見る",
-    text: "「斜め」「横から」「上から」を押して、シャワーの形を確かめてください。指やマウスで画面をドラッグすると回せます。",
-    chip: "視点ボタンで、シャワーの形をいろいろな方向から見てみよう",
+    id: "shape",
     enter() {
       setSpeciesVisibility((spec) => !DEFAULT_HIDDEN.has(spec.key));
       frame("iso");
     },
   },
   {
-    title: "粒子の色",
-    text: "色は粒子の種類です。ガンマ線とニュートリノは最初オフです。一度「ミューオンだけ」を押し、青い線が残るか見てください。",
-    chip: "「ガンマ線だけ」「中性子だけ」「ニュートリノだけ」も試してみよう",
+    id: "species",
     enter() {
       frame("xz");
     },
   },
   {
-    title: "エネルギー",
-    text: "「エネルギーの目安」を右へ動かすと、エネルギーの大きい飛跡だけが残ります。講義で聞いた種類と、画面の色を対応させてみましょう。",
-    chip: "スライダーを動かすと、残る線の本数が変わるよ",
+    id: "energy",
     enter() {
       frame("iso");
+    },
+  },
+  {
+    id: "cosmic",
+    enter() {
+      setSpeciesVisibility((spec) => !DEFAULT_HIDDEN.has(spec.key));
+      frame(datasetView().mode || "iso");
+      document.querySelector(".dataset")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     },
   },
 ];
@@ -97,6 +119,8 @@ const state = {
   guideDone: false,
   datasets: [],
   datasetId: null,
+  tipKey: null,
+  lastBounds: null,
 };
 
 const speciesBox = document.getElementById("species");
@@ -108,7 +132,7 @@ for (const spec of SPECIES) {
   label.innerHTML = `
     <input type="checkbox" ${initiallyOn ? "checked" : ""} />
     <i class="swatch" style="background:${spec.color}"></i>
-    <span class="name"><strong>${spec.label}</strong><small>${spec.blurb}</small></span>
+    <span class="name"><strong></strong><small></small></span>
     <span class="count">—</span>`;
   label.querySelector("input").addEventListener("change", (event) => {
     state.shown[spec.key] = event.target.checked;
@@ -117,6 +141,15 @@ for (const spec of SPECIES) {
     if (mesh) mesh.visible = event.target.checked;
   });
   speciesBox.appendChild(label);
+}
+
+function refreshSpeciesLabels() {
+  for (const spec of SPECIES) {
+    const row = speciesBox.querySelector(`[data-key="${spec.key}"]`);
+    if (!row) continue;
+    row.querySelector("strong").textContent = speciesLabel(spec.key);
+    row.querySelector("small").textContent = speciesBlurb(spec.key);
+  }
 }
 
 function setSpeciesVisibility(predicate) {
@@ -132,6 +165,34 @@ function setSpeciesVisibility(predicate) {
   }
 }
 
+function hideSpeciesTip() {
+  state.tipKey = null;
+  const tip = document.getElementById("species-tip");
+  tip.hidden = true;
+  tip.textContent = "";
+}
+
+function showGuidePresetTip(tipKey) {
+  const pop = document.getElementById("species-tip");
+  if (state.guideDone || !tipKey) {
+    hideSpeciesTip();
+    return;
+  }
+  state.tipKey = tipKey;
+  pop.hidden = false;
+  pop.textContent = t(`tip.${tipKey}`);
+  // re-trigger enter animation when tip text changes
+  pop.style.animation = "none";
+  void pop.offsetWidth;
+  pop.style.animation = "";
+  pop.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function applySpeciesPreset(predicate, tipKey) {
+  setSpeciesVisibility(predicate);
+  showGuidePresetTip(tipKey);
+}
+
 function setPanMode(on) {
   state.panMode = on;
   const button = document.getElementById("btn-pan");
@@ -140,9 +201,7 @@ function setPanMode(on) {
   controls.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
   controls.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
   const hud = document.getElementById("hud");
-  hud.textContent = on
-    ? "移動モード中 · ドラッグで平行移動 · もう一度押すと回転に戻る"
-    : "ドラッグで回転 · ピンチまたは ± で拡大 · 2本指で移動";
+  hud.textContent = on ? t("hud.pan") : t("hud.default");
 }
 
 function zoomBy(factor) {
@@ -161,16 +220,18 @@ function renderGuide() {
   if (state.guideDone) {
     box.hidden = true;
     chip.hidden = true;
+    hideSpeciesTip();
     return;
   }
   const step = GUIDE_STEPS[state.guideIndex];
   document.getElementById("guide-step").textContent = `${state.guideIndex + 1} / ${GUIDE_STEPS.length}`;
-  document.getElementById("guide-text").textContent = step.text;
+  document.getElementById("guide-text").textContent = t(`guide.${step.id}.text`);
   chip.hidden = false;
-  chip.textContent = step.chip;
+  chip.textContent = t(`guide.${step.id}.chip`);
+  if (step.id !== "species") hideSpeciesTip();
   document.getElementById("guide-back").disabled = state.guideIndex === 0;
   document.getElementById("guide-next").textContent =
-    state.guideIndex === GUIDE_STEPS.length - 1 ? "完了" : "次へ";
+    state.guideIndex === GUIDE_STEPS.length - 1 ? t("guide.done") : t("guide.next");
 }
 
 function goGuide(index) {
@@ -265,11 +326,11 @@ function keepTrack(group, ke) {
 function parseCxs(buffer) {
   const view = new DataView(buffer);
   const magic = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
-  if (magic !== "CXS1") throw new Error("CXS1 形式ではありません");
+  if (magic !== "CXS1") throw new Error(t("error.notCxs"));
   let offset = 4;
   const version = view.getUint32(offset, true);
   offset += 4;
-  if (version !== 1) throw new Error(`未対応の版です (${version})`);
+  if (version !== 1) throw new Error(t("error.badVersion", { version }));
   const metaLen = view.getUint32(offset, true);
   offset += 4;
   const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, offset, metaLen)));
@@ -321,7 +382,14 @@ function parseCxs(buffer) {
         offset += 4;
       }
     }
-    species.push({ key, label, color, lengths, ke, xyz });
+    species.push({
+      key,
+      label: SPECIES_BY_KEY[key] ? speciesLabel(key) : label,
+      color,
+      lengths,
+      ke,
+      xyz,
+    });
   }
   return { meta, bounds, species };
 }
@@ -498,10 +566,10 @@ async function parseTrace(file, cuts, onProgress) {
   const species = SPECIES.map((spec) => {
     const frozen = bags[spec.key].freeze();
     counts[spec.key] = frozen.lengths.length;
-    return { key: spec.key, label: spec.label, color: spec.color, ...frozen };
+    return { key: spec.key, label: speciesLabel(spec.key), color: spec.color, ...frozen };
   });
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
-  if (!total) throw new Error("描けるトラックがありません。エネルギーの下限を下げてみてください。");
+  if (!total) throw new Error(t("error.noTracks"));
   const finite = bounds.every(Number.isFinite);
   return {
     meta: {
@@ -697,7 +765,7 @@ function setDecor(bounds) {
   addMountain(scaleGroup, ridgeX, cy - spanXY * 0.08, groundY, fuji, fuji * 0.55, 0x6d7f92);
   addMountain(scaleGroup, ridgeX + fuji * 0.7, cy + spanXY * 0.05, groundY, fuji * 0.62, fuji * 0.4, 0x5a6b7c);
   addMountain(scaleGroup, ridgeX - fuji * 0.55, cy + spanXY * 0.12, groundY, fuji * 0.48, fuji * 0.32, 0x7a8898);
-  const fujiLabel = makeSprite("富士山 3.8 km", "#e8eef6", { fontSize: 46, shadow: true });
+  const fujiLabel = makeSprite(t("scale.fuji"), "#e8eef6", { fontSize: 46, shadow: true });
   fujiLabel.position.set(ridgeX, groundY + fuji + 900, cy);
   setSpriteScale(fujiLabel, 1800);
   scaleGroup.add(fujiLabel);
@@ -710,7 +778,7 @@ function setDecor(bounds) {
     0xb7c8de,
     0.95,
   );
-  const heightTitle = makeSprite("高度", "#f0f5fc", { fontSize: 52, shadow: true });
+  const heightTitle = makeSprite(t("scale.altitude"), "#f0f5fc", { fontSize: 52, shadow: true });
   heightTitle.position.set(poleX - 2800, groundY + Math.min(zmax, VIEW_CEILING_M) * 0.55, cy);
   setSpriteScale(heightTitle, 1500);
   decor.add(heightTitle);
@@ -726,11 +794,15 @@ function setDecor(bounds) {
       0xd5e3f5,
       0.95,
     );
-    const label = makeSprite(h === 0 ? "地面 0 km" : `高度 ${(h / 1000).toFixed(0)} km`, "#f2f7ff", {
-      fontSize: 50,
-      shadow: true,
-      opacity: 0.98,
-    });
+    const label = makeSprite(
+      h === 0 ? t("scale.ground") : t("scale.altKm", { km: (h / 1000).toFixed(0) }),
+      "#f2f7ff",
+      {
+        fontSize: 50,
+        shadow: true,
+        opacity: 0.98,
+      },
+    );
     label.position.set(poleX - 3200, y, cy);
     setSpriteScale(label, 1900);
     decor.add(label);
@@ -759,13 +831,15 @@ function setDecor(bounds) {
     labelSide: new THREE.Vector3(1, 0, 0),
   });
 
-  document.getElementById("grid-note").textContent =
-    `高さ・x・y に km 目盛りがあります。右の山は富士山（約 3.8 km）の大きさの目安です。マス目の1辺はおよそ ${fmtKm(gridSpan / 12)}。`;
-  document.getElementById("bounds").textContent =
-    `左右の広がり おおよそ ${fmtKm(xmax - xmin)}\n` +
-    `奥行き おおよそ ${fmtKm(ymax - ymin)}\n` +
-    `表示の高さ おおよそ ${fmtKm(heightSpan)}\n` +
-    "最初の視点は少し低めからシャワー全体を見下ろします。";
+  state.lastBounds = { xmax, xmin, ymax, ymin, heightSpan, gridSpan };
+  document.getElementById("grid-note").textContent = t("scale.gridNote", {
+    cell: fmtKm(gridSpan / 12),
+  });
+  document.getElementById("bounds").textContent = t("scale.bounds", {
+    width: fmtKm(xmax - xmin),
+    depth: fmtKm(ymax - ymin),
+    height: fmtKm(heightSpan),
+  });
 }
 
 function quantile(values, p) {
@@ -815,10 +889,24 @@ function frameBox(model) {
   return box;
 }
 
+function datasetView() {
+  const raw = currentDataset()?.view;
+  if (!raw || typeof raw !== "object") return { ...DEFAULT_VIEW };
+  return {
+    mode: raw.mode || DEFAULT_VIEW.mode,
+    lookHeight: Number(raw.lookHeight ?? DEFAULT_VIEW.lookHeight),
+    distance: Number(raw.distance ?? DEFAULT_VIEW.distance),
+    elevation: Number(raw.elevation ?? DEFAULT_VIEW.elevation),
+    azimuthDeg: Number(raw.azimuthDeg ?? DEFAULT_VIEW.azimuthDeg),
+  };
+}
+
 function frame(mode) {
   const model = state.model;
   if (!model) return;
-  state.view = mode;
+  const view = datasetView();
+  const resolved = mode || view.mode || "iso";
+  state.view = resolved;
   const box = model.frame || model.bounds;
   const [xmin, ymin, zmin, xmax, ymax, zmax] = box;
   const center = model.focus
@@ -826,17 +914,23 @@ function frame(mode) {
     : new THREE.Vector3((xmin + xmax) / 2, (zmin + zmax) / 2, (ymin + ymax) / 2);
   const size = new THREE.Vector3(xmax - xmin, zmax - zmin, ymax - ymin);
   const radius = Math.max(size.x, size.y, size.z, 5000) * 1.05;
-  // iso: elevated three-quarter view so 0–50 km + ground grid fill the frame
+  // iso: elevated three-quarter view; catalog `view` tweaks framing per dataset
   const look = center.clone();
-  if (mode === "iso") look.y = zmin + size.y * 0.42;
+  if (resolved === "iso") look.y = zmin + size.y * view.lookHeight;
+  const horiz = radius * view.distance * Math.SQRT2;
+  const az = (view.azimuthDeg * Math.PI) / 180;
   const positions = {
-    iso: new THREE.Vector3(look.x + radius * 0.9, look.y + radius * 0.34, look.z + radius * 0.9),
+    iso: new THREE.Vector3(
+      look.x + horiz * Math.sin(az),
+      look.y + radius * view.elevation,
+      look.z + horiz * Math.cos(az),
+    ),
     top: new THREE.Vector3(center.x, center.y + radius * 2.1, center.z + radius * 0.05),
     xz: new THREE.Vector3(center.x, center.y + radius * 0.05, center.z + radius * 1.85),
     yz: new THREE.Vector3(center.x + radius * 1.85, center.y + radius * 0.05, center.z),
   };
-  camera.position.copy(positions[mode] || positions.iso);
-  controls.target.copy(mode === "iso" ? look : center);
+  camera.position.copy(positions[resolved] || positions.iso);
+  controls.target.copy(resolved === "iso" ? look : center);
   const full = model.bounds;
   const fullRadius = Math.max(full[3] - full[0], full[5] - full[2], full[4] - full[1], radius);
   camera.near = Math.max(radius / 5000, 1);
@@ -845,7 +939,7 @@ function frame(mode) {
   camera.updateProjectionMatrix();
   controls.update();
   for (const button of document.querySelectorAll("[data-view]")) {
-    button.classList.toggle("is-on", button.dataset.view === mode);
+    button.classList.toggle("is-on", button.dataset.view === resolved);
   }
 }
 
@@ -857,7 +951,7 @@ function describe(model) {
   const source = document.getElementById("source");
   const path = model.meta.source || "sample";
   source.replaceChildren();
-  source.append("データ: ");
+  source.append(t("advanced.source"));
   path.split("/").forEach((part, index, all) => {
     source.append(part);
     if (index < all.length - 1) {
@@ -868,30 +962,56 @@ function describe(model) {
 
   const dataset = currentDataset();
   const first = model.meta.first;
-  const names = {
-    1: "ガンマ線",
-    2: "電子または陽電子",
-    3: "ミューオン",
-    4: "パイオン",
-    5: "ケイオン",
-    6: "核子",
-    9: "原子核",
-  };
   document.getElementById("event").textContent =
-    dataset?.summary ||
-    "サンプル事象: 飛来した高エネルギーの宇宙線が、大気中で多くの粒子に分かれました。";
+    localizedField(dataset, "summary") || t("event.fallback");
+  refreshAbout();
   if (!first) {
-    document.getElementById("first").textContent = dataset?.title || "";
+    document.getElementById("first").textContent = localizedField(dataset, "title") || "";
     return;
   }
-  const who = names[first.pid] || "粒子";
-  document.getElementById("first").textContent =
-    `${dataset ? dataset.title + " · " : ""}記録の先頭は ${who}（電荷 ${first.charge}）、エネルギー ${fmtGeV(first.ke)}、高さおよそ ${fmtKm(first.z)}。`;
-  document.getElementById("about-tech").textContent =
-    "表示はシミュレーションが記録した粒子の軌跡です。.cxs には運動エネルギー 10 MeV 以上を収録しています。到来した宇宙線の一覧は catalog.json で増やせます。";
+  const title = localizedField(dataset, "title");
+  document.getElementById("first").textContent = t("first.line", {
+    title: title ? `${title} · ` : "",
+    who: firstParticleName(first),
+    charge: first.charge,
+    energy: fmtGeV(first.ke),
+    height: fmtKm(first.z),
+  });
 }
 
-function useModel(model) {
+function refreshAbout() {
+  const about = document.getElementById("about-tech");
+  about.replaceChildren(
+    t("advanced.aboutBefore"),
+    Object.assign(document.createElement("a"), {
+      href: "https://www.icrr.u-tokyo.ac.jp/cosmos/",
+      target: "_blank",
+      rel: "noopener noreferrer",
+      textContent: "CosmosX",
+    }),
+    t("advanced.aboutAfter"),
+  );
+}
+
+function firstParticleName(first) {
+  // Cosmos id 6 = nucleon: q>0 mostly proton, q<0 antiproton, q=0 neutron
+  if (first.pid === 6) {
+    if (first.charge > 0) return t("particle.proton");
+    if (first.charge < 0) return t("particle.antiproton");
+    return t("particle.neutron");
+  }
+  const names = {
+    1: "particle.gamma",
+    2: "particle.electron",
+    3: "particle.muon",
+    4: "particle.pion",
+    5: "particle.kaon",
+    9: "particle.nucleus",
+  };
+  return t(names[first.pid] || "particle.generic");
+}
+
+function useModel(model, options = {}) {
   state.model = model;
   for (const spec of model.species) {
     if (state.shown[spec.key] === undefined) state.shown[spec.key] = true;
@@ -917,10 +1037,11 @@ function useModel(model) {
   setDecor(model.frame);
   rebuildTracks();
   if (!state.guideDone) {
-    state.guideIndex = 0;
-    goGuide(0);
+    const step = options.preserveGuideStep ? state.guideIndex : 0;
+    state.guideIndex = step;
+    goGuide(step);
   } else {
-    frame(state.view || "iso");
+    frame(datasetView().mode || "iso");
   }
   hideOverlay();
 }
@@ -952,23 +1073,23 @@ document.getElementById("cut-all").addEventListener("click", () => {
 });
 
 document.getElementById("species-all").addEventListener("click", () => {
-  setSpeciesVisibility(() => true);
+  applySpeciesPreset(() => true, null);
 });
 
 document.getElementById("species-mu-only").addEventListener("click", () => {
-  setSpeciesVisibility((spec) => spec.key === "mu");
+  applySpeciesPreset((spec) => spec.key === "mu", "mu");
+});
+
+document.getElementById("species-e-only").addEventListener("click", () => {
+  applySpeciesPreset((spec) => spec.key === "e+" || spec.key === "e-", "e");
 });
 
 document.getElementById("species-g-only").addEventListener("click", () => {
-  setSpeciesVisibility((spec) => spec.key === "g");
-});
-
-document.getElementById("species-n-only").addEventListener("click", () => {
-  setSpeciesVisibility((spec) => spec.key === "n");
+  applySpeciesPreset((spec) => spec.key === "g", "g");
 });
 
 document.getElementById("species-nu-only").addEventListener("click", () => {
-  setSpeciesVisibility((spec) => spec.key === "nu");
+  applySpeciesPreset((spec) => spec.key === "nu", "nu");
 });
 
 document.getElementById("btn-reset").addEventListener("click", () => {
@@ -1002,7 +1123,7 @@ document.getElementById("panel-toggle").addEventListener("click", () => {
   const collapsed = document.body.classList.toggle("panel-collapsed");
   const button = document.getElementById("panel-toggle");
   button.setAttribute("aria-expanded", collapsed ? "false" : "true");
-  button.textContent = collapsed ? "メニューを開く" : "メニュー";
+  button.textContent = collapsed ? t("menu.open") : t("menu.close");
   resize();
 });
 
@@ -1032,7 +1153,7 @@ function bakeCutsFromForm() {
 }
 
 async function openFile(file) {
-  setOverlay(`${file.name} を読み込んでいます`, 0);
+  setOverlay(t("overlay.loadingFile", { name: file.name }), 0);
   try {
     const head = new TextDecoder().decode(await file.slice(0, 4).arrayBuffer());
     if (head === "CXS1") {
@@ -1040,7 +1161,7 @@ async function openFile(file) {
       return;
     }
     const model = await parseTrace(file, bakeCutsFromForm(), (got, total) => {
-      setOverlay(`${file.name} を読んでいます`, total ? got / total : 0);
+      setOverlay(t("overlay.readingFile", { name: file.name }), total ? got / total : 0);
     });
     useModel(model);
   } catch (error) {
@@ -1086,7 +1207,7 @@ function fillDatasetSelect() {
   for (const item of state.datasets) {
     const option = document.createElement("option");
     option.value = item.id;
-    option.textContent = item.title;
+    option.textContent = localizedField(item, "title");
     select.appendChild(option);
   }
   if (state.datasetId) select.value = state.datasetId;
@@ -1094,7 +1215,7 @@ function fillDatasetSelect() {
 
 async function fetchBinary(url, label) {
   const response = await fetch(url);
-  if (!response.ok) throw new Error(`${label}が見つかりません。`);
+  if (!response.ok) throw new Error(t("error.missingFile", { label }));
   const length = Number(response.headers.get("content-length")) || 0;
   const reader = response.body.getReader();
   const chunks = [];
@@ -1117,36 +1238,83 @@ async function fetchBinary(url, label) {
 
 async function loadDataset(id, options = {}) {
   const dataset = state.datasets.find((item) => item.id === id);
-  if (!dataset) throw new Error("到来した宇宙線のデータが見つかりません。");
+  if (!dataset) throw new Error(t("error.noDataset"));
   state.datasetId = dataset.id;
   fillDatasetSelect();
-  setOverlay(`${dataset.title} を読み込んでいます`, 0.05);
-  const buffer = await fetchBinary(`./data/${dataset.file}`, `${dataset.title} を読み込んでいます`);
+  const title = localizedField(dataset, "title");
+  setOverlay(t("overlay.loadingDataset", { title }), 0.05);
+  const buffer = await fetchBinary(`./data/${dataset.file}`, t("overlay.loadingDataset", { title }));
   if (!options.keepGuide) {
     state.guideDone = false;
     state.guideIndex = 0;
   }
-  useModel(parseCxs(buffer));
+  useModel(parseCxs(buffer), { preserveGuideStep: Boolean(options.keepGuide) });
+}
+
+function syncLangButtons() {
+  const current = getLang();
+  for (const button of document.querySelectorAll(".lang [data-lang]")) {
+    const on = button.dataset.lang === current;
+    button.classList.toggle("is-on", on);
+    button.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+}
+
+function refreshLanguage() {
+  applyStaticI18n();
+  syncLangButtons();
+  refreshSpeciesLabels();
+  refreshAbout();
+  fillDatasetSelect();
+  const toggle = document.getElementById("panel-toggle");
+  const collapsed = document.body.classList.contains("panel-collapsed");
+  toggle.textContent = collapsed ? t("menu.open") : t("menu.close");
+  setPanMode(state.panMode);
+  if (!state.guideDone) {
+    renderGuide();
+    if (state.tipKey && GUIDE_STEPS[state.guideIndex]?.id === "species") {
+      showGuidePresetTip(state.tipKey);
+    }
+  } else {
+    document.getElementById("guide-chip").hidden = true;
+    hideSpeciesTip();
+  }
+  if (state.model?.frame) setDecor(state.model.frame);
+  if (state.model) describe(state.model);
+}
+
+for (const button of document.querySelectorAll(".lang [data-lang]")) {
+  button.addEventListener("click", () => {
+    if (button.dataset.lang === getLang()) return;
+    setLang(button.dataset.lang);
+    refreshLanguage();
+  });
 }
 
 async function boot() {
+  applyStaticI18n();
+  syncLangButtons();
+  refreshSpeciesLabels();
+  refreshAbout();
+  document.title = t("app.title");
   try {
-    const response = await fetch("./data/catalog.json");
-    if (!response.ok) throw new Error("catalog.json がありません。");
+    const response = await fetch(`./data/catalog.json?v=${ASSET_V}`);
+    if (!response.ok) throw new Error(t("error.noCatalog"));
     const catalog = await response.json();
     state.datasets = Array.isArray(catalog.datasets) ? catalog.datasets : [];
-    if (!state.datasets.length) throw new Error("到来した宇宙線が登録されていません。");
+    if (!state.datasets.length) throw new Error(t("error.emptyCatalog"));
     fillDatasetSelect();
     document.getElementById("dataset-select").addEventListener("change", async (event) => {
       try {
-        await loadDataset(event.target.value, { keepGuide: state.guideDone });
+        // Keep the 10-minute guide step so step 4 can switch cosmic rays mid-tour.
+        await loadDataset(event.target.value, { keepGuide: true });
       } catch (error) {
         setOverlay(error.message || String(error), 0);
       }
     });
     await loadDataset(state.datasets[0].id);
   } catch (error) {
-    setOverlay(`${error.message} 「発展」から別のデータを開くこともできます。`, 0);
+    setOverlay(t("error.bootHint", { message: error.message || String(error) }), 0);
   }
 }
 
